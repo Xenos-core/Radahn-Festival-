@@ -133,7 +133,7 @@ public final class Chains {
     }
 
     // chain block model runs along Y through the middle of the block, so centre it first
-    private static Matrix4f matrix(Vector3f at, Quaternionf rot, float length) {
+    static Matrix4f matrix(Vector3f at, Quaternionf rot, float length) {
         return new Matrix4f()
                 .translate(at)
                 .rotate(rot)
