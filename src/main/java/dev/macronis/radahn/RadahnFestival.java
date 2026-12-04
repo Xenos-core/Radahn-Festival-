@@ -5,6 +5,8 @@ import dev.macronis.radahn.arena.setup.AdminOutline;
 import dev.macronis.radahn.arena.setup.SetupService;
 import dev.macronis.radahn.command.RadahnCommand;
 import dev.macronis.radahn.festival.FestivalService;
+import dev.macronis.radahn.hook.RadahnExpansion;
+import dev.macronis.radahn.menu.MenuListener;
 import dev.macronis.radahn.festival.FighterListener;
 import dev.macronis.radahn.config.FestivalConfig;
 import dev.macronis.radahn.config.Messages;
@@ -88,6 +90,11 @@ public final class RadahnFestival extends JavaPlugin {
         pm.registerEvents(new SpectatorListener(this, sessions), this);
         pm.registerEvents(new FighterListener(this, sessions, festivals), this);
         pm.registerEvents(new Recovery(this), this);
+        pm.registerEvents(new MenuListener(), this);
+        if (pm.isPluginEnabled("PlaceholderAPI")) {
+            new RadahnExpansion(this).register();
+            getLogger().info("Hooked into PlaceholderAPI.");
+        }
 
         RadahnCommand.register(this);
 

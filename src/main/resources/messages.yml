@@ -24,6 +24,7 @@ players-only: "<prefix><red>Only players can do that."
 
 help:
   - "<gradient:#8b0000:#ff7a18><bold>Radahn Festival</bold></gradient> <dark_gray>by Macronis"
+  - "<gray>/radahn <dark_gray>- <white>open the festival menu"
   - "<gray>/radahn keys <dark_gray>- <white>your festival keys"
   - "<gray>/radahn buykey [amount] <dark_gray>- <white>buy keys"
   - "<gray>/radahn join <dark_gray>- <white>sign up for the festival (1 key)"
@@ -181,3 +182,53 @@ stats:
   top-header: "<gradient:#8b0000:#ff7a18><bold>Top warriors of Radahn</bold></gradient>"
   top-line: "<gold>#<place></gold> <head> <white><player></white> <dark_gray>- <gray><wins> wins, <kills> kills"
   top-empty: "<prefix>Nobody has won a festival yet."
+
+menu:
+  title: "<gradient:#5a0000:#ff3b1f>⚔ Festival of Radahn</gradient>"
+  status-idle:
+    name: "<gray>No festival right now"
+    lore:
+      - "<dark_gray>Wait for an admin to call one."
+  status:
+    name: "<gradient:#ff3b1f:#ffb347><bold>Festival running</bold></gradient>"
+    lore:
+      - "<gray>Arena: <white><arena>"
+      - "<gray>Stage: <white><phase>"
+      - "<gray>Warriors: <white><players>"
+      - "<gray>Time: <white><time>"
+  join:
+    name: "<red><bold>Join the festival</bold>"
+    lore:
+      - "<gray>Costs <yellow>1 key</yellow>. You have <yellow><keys></yellow>."
+      - ""
+      - "<yellow>Click to sign your name"
+  leave:
+    name: "<red>Leave the queue"
+    lore:
+      - "<gray>Your key comes back."
+  watch:
+    name: "<aqua>Watch from the stands"
+    lore:
+      - "<gray>Grab a spyglass and watch the fight."
+  keys:
+    name: "<yellow>Festival keys: <white><keys>"
+    lore:
+      - "<gray>Price: <gold><price></gold> each"
+      - ""
+      - "<yellow>Click to buy one"
+  stats:
+    name: "<white>My stats"
+    lore:
+      - "<gray>Wins <white><wins></white>  Kills <white><kills>"
+  top:
+    name: "<gold>Top warriors"
+    lore:
+      - "<gray>The best of Radahn."
+  how:
+    name: "<white>How it works"
+    lore:
+      - "<gray>20 warriors enter, one walks out."
+      - "<gray>Your gear is your own. Lose and you lose it."
+      - "<gray>The killer takes your armor."
+      - "<gray>Leaving mid-fight counts as death."
+      - "<gray>The winner keeps everything and gets the prize."

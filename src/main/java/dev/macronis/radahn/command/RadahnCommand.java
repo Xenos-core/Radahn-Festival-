@@ -1,5 +1,6 @@
 package dev.macronis.radahn.command;
 
+import dev.macronis.radahn.menu.FestivalMenu;
 import net.kyori.adventure.text.object.ObjectContents;
 import net.kyori.adventure.text.Component;
 import dev.macronis.radahn.storage.ProfileRepository;
@@ -47,7 +48,7 @@ public final class RadahnCommand {
 
     public LiteralCommandNode<CommandSourceStack> build() {
         var root = literal("radahn")
-                .executes(this::help)
+                .executes(this::menu)
                 .then(literal("help").executes(this::help))
                 .then(literal("keys")
                         .requires(perm("radahn.keys"))
@@ -320,6 +321,12 @@ public final class RadahnCommand {
     }
 
     // --- player ------------------------------------------------------------
+
+    private int menu(CommandContext<CommandSourceStack> ctx) {
+        if (!(ctx.getSource().getExecutor() instanceof Player player)) return help(ctx);
+        FestivalMenu.open(plugin, player);
+        return Command.SINGLE_SUCCESS;
+    }
 
     private int help(CommandContext<CommandSourceStack> ctx) {
         plugin.messages().send(ctx.getSource().getSender(), "help");
