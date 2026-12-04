@@ -31,4 +31,6 @@ Deps: folia-api 26.1.2.build.8-stable, VaultAPI 1.7.1, PlaceholderAPI 2.11.6 (al
 
 ## Testing
 Nothing has been verified on a live server yet. Use `/radahn test <effect|all>` to see the effects, then run a 2-player festival.
-Watch closely: Mannequin rip, the sword ItemDisplay, the chain BlockDisplay transforms, the boss bar, and the player heads in chat.
+Watch closely: the blade ItemDisplay (size, tip-down rotation), the Mannequin copies, the chain transforms, shards on the floor, the boss bar, and the player heads in chat.
+Cinematics go through `festival/cinematic/stage/`: spawn with `Stage.spawn`, move displays with `Displays.pose`, never teleport a display.
+Colours come from the palette in messages.yml (`plugin.messages().palette()`), never hardcode one.

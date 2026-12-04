@@ -57,3 +57,11 @@
 - Layer 6 done: armor to killer, sword death (ItemDisplay falls, blood, soul fire), Mannequin chain rip for /leave+quit, ban ritual + /radahn ban|unban. HANDOFF.md in repo.
 - Layer 7 done: boss bar loot timer, VICTORY title, results block with ObjectContents.playerHead heads, /radahn stats [player], /radahn top (60s cache).
 - Layer 8 done: FestivalMenu (buttons run commands), MenuListener, RadahnExpansion PAPI, README. All layers done; next is in-game testing.
+
+## Restyle, animations, circle zones (2026-12-04)
+- Owner: polish was too classic. Wants a modern look with a light blue to blue-purple gradient, animations in the quality of
+  Xenos-core/KernelBanAnimation (inspired, not copied), arena setup like the practice core, and circle zones.
+- Palette: primary #7DD3FC, secondary #6366F1, accent #A5B4FC, soft #E0E7FF, text #CBD5E1, muted #64748B, good #5EEAD4, bad #FB7185 (my picks around the owner's two ends).
+- Radahn's identity: a greatsword falling as a meteor of light, astral shards (amethyst/echo/prismarine), soul (blue) fire.
+- Setup: create, circle/cuboid per part, clickable checklist after every step. Stands may wrap around the pit (pit cut out).
+- Default circle height 5 below / 30 above the admin's feet (my guess, configurable).
