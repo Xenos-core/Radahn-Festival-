@@ -5,6 +5,7 @@ import dev.macronis.radahn.arena.setup.AdminOutline;
 import dev.macronis.radahn.arena.setup.SetupService;
 import dev.macronis.radahn.command.RadahnCommand;
 import dev.macronis.radahn.festival.FestivalService;
+import dev.macronis.radahn.festival.cinematic.stage.Stages;
 import dev.macronis.radahn.hook.RadahnExpansion;
 import dev.macronis.radahn.menu.MenuListener;
 import dev.macronis.radahn.festival.FighterListener;
@@ -49,6 +50,7 @@ public final class RadahnFestival extends JavaPlugin {
     private StashStore stashes;
     private SpectatorService spectators;
     private FestivalService festivals;
+    private Stages stages;
 
     @Override
     public void onEnable() {
@@ -78,12 +80,14 @@ public final class RadahnFestival extends JavaPlugin {
         setup = new SetupService(this);
         outlines = new AdminOutline(this);
 
+        stages = new Stages(this);
         sessions = new Sessions();
         stashes = new StashStore(this);
         spectators = new SpectatorService(this, sessions);
         festivals = new FestivalService(this, sessions);
 
         var pm = getServer().getPluginManager();
+        pm.registerEvents(stages, this);
         pm.registerEvents(profiles, this);
         pm.registerEvents(setup, this);
         pm.registerEvents(outlines, this);
@@ -108,6 +112,9 @@ public final class RadahnFestival extends JavaPlugin {
         }
         if (festivals != null) {
             festivals.shutdown();
+        }
+        if (stages != null) {
+            stages.shutdown();
         }
         if (arenas != null) {
             arenas.saveNow();
@@ -180,6 +187,10 @@ public final class RadahnFestival extends JavaPlugin {
 
     public FestivalService festivals() {
         return festivals;
+    }
+
+    public Stages stages() {
+        return stages;
     }
 
     public static RadahnFestival get() {
