@@ -47,7 +47,7 @@
 
 **Fighters**
 - **NoLeaveZone**: an admin-set zone fighters can't leave. Walking, pearling or chorusing out of it
-  bounces them back in.
+  bounces them back in. **Ender pearls bounce off the NoLeaveZone walls** like a mirror.
 - Fight with their own gear; return to their old spot afterwards (losers without their items).
 - Commands blocked during a match (whitelist in config).
 - **Disconnect = eliminated** (chain rip-off animation). Their armor drops where they stood.
@@ -75,6 +75,8 @@
 - `/radahn arena addspawn <name>` × 20 — marks entry points where you stand.
 - `/radahn arena addseat <name>` — marks spectator seats (spectators sit on them).
 - `/radahn arena snapshot <name>` — saves the clean template of the arena.
+- `/radahn admin` — toggles **admin mode**: every arena is outlined in particles
+  (green = arena zone, red = NoLeaveZone, purple = entry points & seats). Only you see them.
 
 **Regeneration**
 - Crystal fights wreck the terrain, so after every festival the arena is restored block-for-block from its template.
@@ -145,11 +147,11 @@ Each layer is its own set of small commits and compiles on its own.
 |---|---|---|
 | 0 | **Skeleton** | Gradle (Kotlin DSL), Java 25 toolchain, `paper-plugin.yml` with `folia-supported`, main class, config & messages loading, scheduler helpers |
 | 1 | **Data & keys** | Database, player profiles, keys, first free key, buy key, Vault hook |
-| 2 | **Arena setup & protection** | Arena zone + NoLeaveZone from corners, 20 spawns, seats, seated spyglass spectators, peaceful rules, `/leave`, return-to-origin |
+| 2 | **Arena setup & protection** | Arena zone + NoLeaveZone from corners, admin-mode particle outlines, 20 spawns, seats, seated spyglass spectators, peaceful rules, `/leave`, return-to-origin |
 | 3 | **Arena regeneration** | Snapshot, chunk-budgeted restore, entity cleanup, rotation, RESETTING lock |
 | 4 | **Festival core** | State machine, admin start, announcement + join button, queue, refunds, stop |
 | 5 | **Cinematics** | Sky pull, blindness, signing title animation, display-entity chains, countdown, blast release |
-| 6 | **Combat & death** | Elimination, armor to killer, sword-and-blood cinematic, chain rip-off for leavers, NoLeaveZone bounce, ban ritual |
+| 6 | **Combat & death** | Elimination, armor to killer, sword-and-blood cinematic, chain rip-off for leavers, NoLeaveZone bounce + pearl reflection, ban ritual |
 | 7 | **Victory** | Loot minute boss bar, prize payout, top 3 with heads, stats |
 | 8 | **Menu & polish** | Festival GUI, stats/top, PlaceholderAPI, reload, README, performance pass |
 
