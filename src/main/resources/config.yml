@@ -50,6 +50,15 @@ cinematics:
   # chains holding each fighter before the blast
   chains: 4
 
+arena-setup:
+  # /radahn arena circle <arena> <part> <radius> without heights: this far below and above your feet
+  circle-below: 5
+  circle-above: 30
+  # after a setup command the arena is drawn for you this long (0 = off). /radahn admin keeps it on
+  flash-seconds: 10
+  # print the setup checklist after every setup command
+  status-after-setup: true
+
 regeneration:
   # how many blocks we restore per region tick, keep it low if your tps dips
   blocks-per-tick: 4000

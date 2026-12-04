@@ -91,7 +91,8 @@ arena:
   wrong-world: "<prefix><bad><soft><arena></soft> lives in <soft><world></soft>. Go there first."
   bad-radius: "<prefix><bad>Radius goes from 2 to 256."
   bad-height: "<prefix><bad>The bottom has to be below the top, inside the world."
-  not-inside: "<prefix><bad>Stand inside <soft><arena></soft>'s NoLeaveZone for that."
+  not-inside: "<prefix><bad>Stand inside <soft><arena></soft>'s NoLeaveZone for that <muted>(or its zone, while it has no NoLeaveZone)."
+  unknown-part: "<prefix><bad>No part called <soft><part></soft>. <muted>Use zone, noleave or stands."
   not-in-stands: "<prefix><bad>Stand inside <soft><arena></soft>'s stands for that."
   spawn-added: "<prefix><good>Entry point <soft><count></soft><muted>/<max></muted> added</good>"
   spawn-removed: "<prefix>Entry point removed <muted>· <count> left"
@@ -119,6 +120,14 @@ arena:
     next: " <accent>Next ➜</accent> <primary><u><command></u></primary> <muted>(click)"
     ready: " <good>✔ Ready.</good> <text>Start it with <click:suggest_command:'/radahn start <arena>'><primary><u>/radahn start <arena></u></primary></click>"
     status: " <muted>World <soft><world></soft> · status <soft><status></soft>"
+    # hover text of each line
+    help:
+      zone: "<text>The whole arena: what gets snapshotted and reset.<newline><muted>Stand in the middle › <primary>/radahn arena circle <arena> zone <radius><newline><muted>or select two corners › <primary>/radahn arena cuboid <arena> zone"
+      noleave: "<text>The pit fighters can't leave. Walls bounce them and mirror pearls.<newline><muted>Stand in the middle › <primary>/radahn arena circle <arena> noleave <radius><newline><muted>or select two corners › <primary>/radahn arena cuboid <arena> noleave"
+      stands: "<text>Where spectators watch. Inside the zone, away from the pit.<newline><muted>Stand in the middle › <primary>/radahn arena circle <arena> stands <radius><newline><muted>or select two corners › <primary>/radahn arena cuboid <arena> stands"
+      spawns: "<text>Where fighters land. Stand on each one inside the pit."
+      standspawns: "<text>Where spectators appear. Stand on a few inside the stands."
+      snapshot: "<text>Save the arena once it's clean. It's rebuilt to this after every festival."
     steps:
       zone: "Arena zone"
       noleave: "NoLeaveZone"

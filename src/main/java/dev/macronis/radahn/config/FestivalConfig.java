@@ -21,10 +21,14 @@ public record FestivalConfig(
         int blocksPerTick,
         int regenParallelChunks,
         Storage storage,
-        Cinematics cinematics
+        Cinematics cinematics,
+        Setup setup
 ) {
 
     public record Cinematics(int liftTicks, int chains) {}
+
+    /** Arena setup: how tall a circle is when no heights are given, and what shows after each command. */
+    public record Setup(int circleBelow, int circleAbove, int flashSeconds, boolean statusAfter) {}
 
 
     public enum ArenaPick { ROTATION, RANDOM }
@@ -106,7 +110,11 @@ public record FestivalConfig(
                 Math.max(100, c.getInt("regeneration.blocks-per-tick", 4000)),
                 clamp(c.getInt("regeneration.parallel-chunks", 6), 1, 64), storage,
                 new Cinematics(clamp(c.getInt("cinematics.lift-ticks", 40), 10, 200),
-                        clamp(c.getInt("cinematics.chains", 4), 2, 8)));
+                        clamp(c.getInt("cinematics.chains", 4), 2, 8)),
+                new Setup(clamp(c.getInt("arena-setup.circle-below", 5), 0, 256),
+                        clamp(c.getInt("arena-setup.circle-above", 30), 1, 384),
+                        clamp(c.getInt("arena-setup.flash-seconds", 10), 0, 120),
+                        c.getBoolean("arena-setup.status-after-setup", true)));
     }
 
     private static Set<String> commandSet(List<String> raw) {
