@@ -14,10 +14,17 @@ java {
 repositories {
     mavenCentral()
     maven("https://repo.papermc.io/repository/maven-public/")
+    maven("https://jitpack.io") {
+        content { includeGroup("com.github.MilkBowl") }
+    }
 }
 
 dependencies {
     compileOnly("dev.folia:folia-api:26.1.2.build.8-stable")
+    compileOnly("com.github.MilkBowl:VaultAPI:1.7.1") { isTransitive = false }
+
+    // loaded at runtime by RadahnLoader, see paper-plugin.yml
+    compileOnly("com.zaxxer:HikariCP:7.1.0")
 }
 
 tasks {

@@ -1,6 +1,7 @@
 name: RadahnFestival
 version: '${version}'
 main: dev.macronis.radahn.RadahnFestival
+loader: dev.macronis.radahn.RadahnLoader
 description: '${description}'
 author: Macronis
 authors: [Macronis]
