@@ -3,6 +3,9 @@ package dev.macronis.radahn.festival;
 import dev.macronis.radahn.RadahnFestival;
 import dev.macronis.radahn.arena.Arena;
 import dev.macronis.radahn.arena.Spot;
+import dev.macronis.radahn.festival.cinematic.Chains;
+import dev.macronis.radahn.festival.cinematic.Signing;
+import dev.macronis.radahn.festival.cinematic.SkyPull;
 import dev.macronis.radahn.session.PlayerStash;
 import dev.macronis.radahn.session.Role;
 import dev.macronis.radahn.session.Sessions;
@@ -44,12 +47,19 @@ public final class FestivalService {
 
     private final RadahnFestival plugin;
     private final Sessions sessions;
+    private final SkyPull pull;
+    private final Signing signing;
+    private final Chains chains;
     private volatile Festival current;
     private ScheduledTask clock;
+    private ScheduledTask signingTask;
 
     public FestivalService(RadahnFestival plugin, Sessions sessions) {
         this.plugin = plugin;
         this.sessions = sessions;
+        this.pull = new SkyPull(plugin);
+        this.signing = new Signing(plugin);
+        this.chains = new Chains(plugin);
     }
 
     public Festival current() {
@@ -205,20 +215,33 @@ public final class FestivalService {
         List<Spot> spawns = new ArrayList<>(f.arena().spawns());
         Collections.shuffle(spawns);
 
+        List<String> names = new ArrayList<>();
         for (int i = 0; i < fighters.size(); i++) {
             Player p = Bukkit.getPlayer(fighters.get(i));
             Location spawn = spawns.get(i).toLocation();
             if (p == null || spawn == null) continue;
             f.alive().add(p.getUniqueId());
+            names.add(p.getName());
             plugin.tasks().entity(p, () -> enter(f, p, spawn));
         }
 
-        broadcast("festival.gathering", Placeholder.unparsed("count", String.valueOf(fighters.size())));
-        // a few seconds for the teleports to land before anyone starts counting
-        plugin.tasks().globalLater(60, () -> {
-            if (current != f || f.phase() != Phase.GATHERING) return;
-            f.phase(Phase.COUNTDOWN);
-            f.secondsLeft(plugin.settings().festival().countdownSeconds() + 1);
+        broadcast("festival.gathering", Placeholder.unparsed("count", String.valueOf(names.size())));
+
+        // the names get written while people are still in the air; never start counting
+        // before the last one could have landed
+        long started = System.currentTimeMillis();
+        long minimum = (plugin.settings().cinematics().liftTicks() + 30) * 50L;
+        signingTask = signing.play(names, () -> {
+            synchronized (f.alive()) {
+                return List.copyOf(f.alive());
+            }
+        }, () -> {
+            long wait = Math.max(1, (minimum - (System.currentTimeMillis() - started)) / 50);
+            plugin.tasks().globalLater(wait, () -> {
+                if (current != f || f.phase() != Phase.GATHERING) return;
+                f.phase(Phase.COUNTDOWN);
+                f.secondsLeft(plugin.settings().festival().countdownSeconds() + 1);
+            });
         });
     }
 
@@ -249,7 +272,12 @@ public final class FestivalService {
         p.setFireTicks(0);
 
         entry.releasing(true);
-        p.teleportAsync(spawn, PlayerTeleportEvent.TeleportCause.PLUGIN).thenAccept(ok -> entry.releasing(false));
+        pull.pull(p, spawn, plugin.settings().cinematics().liftTicks(), () -> {
+            entry.releasing(false);
+            if (current == f && f.isAlive(p.getUniqueId()) && !f.phase().equals(Phase.FIGHTING)) {
+                chains.bind(p, plugin.settings().cinematics().chains());
+            }
+        });
     }
 
     private void tickCountdown(Festival f) {
@@ -269,6 +297,7 @@ public final class FestivalService {
         Component title = plugin.messages().get("festival.fight-title");
         Component sub = plugin.messages().get("festival.fight-subtitle");
         fighters(f, p -> {
+            chains.blast(p);
             p.showTitle(Title.title(title, sub));
             p.playSound(p, Sound.ENTITY_GENERIC_EXPLODE, 1f, 0.7f);
             p.playSound(p, Sound.ENTITY_ENDER_DRAGON_GROWL, 0.6f, 1.2f);
@@ -288,6 +317,7 @@ public final class FestivalService {
         Festival f = current;
         if (f == null || !f.alive().remove(victim)) return;
         f.fallen().add(victim);
+        chains.release(victim, false);
 
         var vp = plugin.profiles().getOnline(victim);
         vp.ifPresent(p -> p.addDeath());
@@ -452,6 +482,11 @@ public final class FestivalService {
     }
 
     private void close(Festival f) {
+        if (signingTask != null) {
+            signingTask.cancel();
+            signingTask = null;
+        }
+        chains.clear();
         if (clock != null) {
             clock.cancel();
             clock = null;

@@ -107,6 +107,13 @@ regen:
   no-world: "<prefix><red>The world for <white><arena></white> isn't loaded."
   failed: "<prefix><red>Something went wrong with <white><arena></white>, check the console."
 
+cinematic:
+  signing-title: "<gradient:#5a0000:#ff3b1f:#ffb347>Collecting the sworn...</gradient>"
+  signing-typing: "<dark_gray><n>/<total></dark_gray> <white><name></white><gray>▌"
+  signing-done: "<dark_gray><n>/<total></dark_gray> <gold>✦ <name> ✦"
+  signed-title: "<dark_red><bold>THE OATH IS SEALED</bold>"
+  signed-subtitle: "<gray><count> warriors are bound in chains"
+
 festival:
   admin-started: "<prefix><green>Festival called.</green> Matchmaking is open."
   admin-stopped: "<prefix>Festival stopped, keys refunded."
