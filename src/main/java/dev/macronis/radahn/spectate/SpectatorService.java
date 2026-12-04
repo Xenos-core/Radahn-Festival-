@@ -44,6 +44,7 @@ public final class SpectatorService {
         if (arena.stands() == null || arena.standSpawns().isEmpty()) return WatchResult.NO_STANDS;
         var profile = plugin.profiles().get(player);
         if (profile != null && profile.banned()) return WatchResult.BANNED;
+        if (plugin.festivals().queued(player.getUniqueId())) return WatchResult.ALREADY_IN;
 
         Location target = randomSpawn(arena);
         if (target == null) return WatchResult.NO_STANDS;
@@ -75,6 +76,8 @@ public final class SpectatorService {
         if (stash == null) return;
 
         clean(player);
+        // all they hold in the stands is our spyglass
+        player.getInventory().clear();
         stash.apply(player);
         player.teleportAsync(stash.origin(), PlayerTeleportEvent.TeleportCause.PLUGIN).thenAccept(ok -> {
             if (ok) plugin.stashes().discard(player.getUniqueId());
@@ -91,12 +94,31 @@ public final class SpectatorService {
         if (entry == null) return;
         entry.releasing(true);
         clean(player);
+        player.getInventory().clear();
         if (entry.stash() != null) entry.stash().apply(player);
+    }
+
+    /**
+     * An eliminated fighter joins the crowd. They keep their fighter stash (location only),
+     * their gear already went to the arena floor. Player thread, right after respawn.
+     */
+    public void adopt(Player player, Sessions.Entry entry) {
+        entry.role(Role.SPECTATOR);
+        prepare(player);
+        Location target = randomSpawn(entry.arena());
+        if (target != null && (entry.arena().stands() == null || !entry.arena().stands().contains(player.getLocation()))) {
+            entry.releasing(true);
+            player.teleportAsync(target, PlayerTeleportEvent.TeleportCause.PLUGIN).thenAccept(ok -> entry.releasing(false));
+        }
+        plugin.messages().send(player, "watch.eliminated");
     }
 
     /** Where to put someone who somehow ended up outside the stands. */
     public Location randomSpawn(Arena arena) {
-        List<Spot> spots = arena.standSpawns();
+        return randomSpawnIn(arena.standSpawns());
+    }
+
+    public Location randomSpawnIn(List<Spot> spots) {
         if (spots.isEmpty()) return null;
         return spots.get(ThreadLocalRandom.current().nextInt(spots.size())).toLocation();
     }

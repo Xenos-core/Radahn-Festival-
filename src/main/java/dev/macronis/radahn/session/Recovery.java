@@ -1,5 +1,6 @@
 package dev.macronis.radahn.session;
 
+import com.destroystokyo.paper.event.player.PlayerPostRespawnEvent;
 import dev.macronis.radahn.RadahnFestival;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -22,7 +23,17 @@ public final class Recovery implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR)
     public void onJoin(PlayerJoinEvent event) {
+        restore(event.getPlayer());
+    }
+
+    /** Covers people who were still on the death screen when the festival ended. */
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onRespawn(PlayerPostRespawnEvent event) {
         Player player = event.getPlayer();
+        if (!plugin.sessions().in(player)) restore(player);
+    }
+
+    private void restore(Player player) {
         plugin.stashes().load(player.getUniqueId()).thenAccept(found -> found.ifPresent(stash ->
                 plugin.tasks().entity(player, () -> {
                     if (plugin.sessions().in(player)) return;
