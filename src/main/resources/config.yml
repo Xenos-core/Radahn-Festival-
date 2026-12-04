@@ -1,0 +1,58 @@
+# ------------------------------------------------------------
+#  Radahn Festival - by Macronis
+# ------------------------------------------------------------
+
+festival:
+  max-players: 20
+  min-players: 2
+  # how long the queue stays open after an admin calls the festival
+  matchmaking-seconds: 300
+  # once the queue is full we don't make people wait the whole 5 minutes
+  full-queue-seconds: 10
+  countdown-seconds: 10
+  # time the last survivor gets to pick through the loot
+  loot-seconds: 60
+  # rotation | random
+  arena-pick: rotation
+
+keys:
+  first-join-free: 1
+  # price per key, needs Vault. set to -1 to disable buying
+  price: 250000
+
+rewards:
+  # run from console. {player} = name, {uuid} = uuid
+  winner:
+    - "eco give {player} 10000000"
+  second: []
+  third: []
+
+fighters:
+  # killer gets the victim's armor straight into their inventory
+  armor-to-killer: true
+  allow-elytra: false
+  # commands fighters can still use mid fight
+  allowed-commands:
+    - leave
+    - msg
+    - r
+
+spectators:
+  # only command spectators can run
+  allowed-commands:
+    - leave
+
+regeneration:
+  # how many blocks we restore per region tick, keep it low if your tps dips
+  blocks-per-tick: 4000
+
+storage:
+  # sqlite | mysql
+  type: sqlite
+  mysql:
+    host: localhost
+    port: 3306
+    database: radahn
+    username: root
+    password: ""
+    pool-size: 6
