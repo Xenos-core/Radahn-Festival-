@@ -48,9 +48,8 @@ public final class ArenaManager {
         return arenas.values();
     }
 
-    public Arena create(String name, Cuboid zone) {
-        var arena = new Arena(name.toLowerCase(Locale.ROOT));
-        arena.zone(zone);
+    public Arena create(String name, String world) {
+        var arena = new Arena(name.toLowerCase(Locale.ROOT), world);
         arenas.put(arena.name(), arena);
         save();
         return arena;
@@ -65,7 +64,7 @@ public final class ArenaManager {
     /** The arena whose zone a location falls in, if any. A handful of arenas at most, a loop is fine. */
     public Arena at(Location loc) {
         for (Arena a : arenas.values()) {
-            Cuboid z = a.zone();
+            Zone z = a.zone();
             if (z != null && z.contains(loc)) return a;
         }
         return null;
@@ -102,10 +101,10 @@ public final class ArenaManager {
             if (s == null) continue;
             try {
                 String world = s.getString("world");
-                var arena = new Arena(key.toLowerCase(Locale.ROOT));
-                if (s.isString("zone")) arena.zone(Cuboid.parse(world, s.getString("zone")));
-                if (s.isString("no-leave")) arena.noLeave(Cuboid.parse(world, s.getString("no-leave")));
-                if (s.isString("stands")) arena.stands(Cuboid.parse(world, s.getString("stands")));
+                var arena = new Arena(key.toLowerCase(Locale.ROOT), world);
+                if (s.isString("zone")) arena.zone(Zone.parse(world, s.getString("zone")));
+                if (s.isString("no-leave")) arena.noLeave(Zone.parse(world, s.getString("no-leave")));
+                if (s.isString("stands")) arena.stands(Zone.parse(world, s.getString("stands")));
                 arena.dirty(s.getBoolean("dirty"));
                 s.getStringList("spawns").forEach(raw -> arena.spawns().add(Spot.parse(world, raw)));
                 s.getStringList("stand-spawns").forEach(raw -> arena.standSpawns().add(Spot.parse(world, raw)));

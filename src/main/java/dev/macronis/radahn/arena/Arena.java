@@ -13,9 +13,10 @@ public final class Arena {
     public enum Status { READY, IN_USE, RESETTING }
 
     private final String name;
-    private volatile Cuboid zone;
-    private volatile Cuboid noLeave;
-    private volatile Cuboid stands;
+    private volatile String world;
+    private volatile Zone zone;
+    private volatile Zone noLeave;
+    private volatile Zone stands;
     private final List<Spot> spawns = new CopyOnWriteArrayList<>();
     private final List<Spot> standSpawns = new CopyOnWriteArrayList<>();
     private volatile Status status = Status.READY;
@@ -23,29 +24,52 @@ public final class Arena {
     // set while a fight is on, so a crash mid-festival still gets the arena cleaned on next boot
     private volatile boolean dirty;
 
-    public Arena(String name) {
+    public Arena(String name, String world) {
         this.name = name;
+        this.world = world;
     }
 
     public String name() { return name; }
-    public Cuboid zone() { return zone; }
-    public Cuboid noLeave() { return noLeave; }
+    public Zone zone() { return zone; }
+    public Zone noLeave() { return noLeave; }
     public List<Spot> spawns() { return spawns; }
-    public Cuboid stands() { return stands; }
+    public Zone stands() { return stands; }
     public List<Spot> standSpawns() { return standSpawns; }
     public Status status() { return status; }
     public boolean snapshotted() { return snapshotted; }
     public boolean dirty() { return dirty; }
 
-    public void zone(Cuboid zone) { this.zone = zone; }
-    public void noLeave(Cuboid noLeave) { this.noLeave = noLeave; }
-    public void stands(Cuboid stands) { this.stands = stands; }
+    public void zone(Zone zone) {
+        this.zone = zone;
+        if (zone != null) this.world = zone.world();
+    }
+    public void noLeave(Zone noLeave) { this.noLeave = noLeave; }
+    public void stands(Zone stands) { this.stands = stands; }
     public void status(Status status) { this.status = status; }
     public void snapshotted(boolean snapshotted) { this.snapshotted = snapshotted; }
     public void dirty(boolean dirty) { this.dirty = dirty; }
 
     public String world() {
-        return zone == null ? null : zone.world();
+        return world;
+    }
+
+    /** One of the three areas by its setup name: zone, noleave or stands. */
+    public Zone part(String part) {
+        return switch (part) {
+            case "zone" -> zone;
+            case "noleave" -> noLeave;
+            case "stands" -> stands;
+            default -> throw new IllegalArgumentException(part);
+        };
+    }
+
+    public void part(String part, Zone z) {
+        switch (part) {
+            case "zone" -> zone(z);
+            case "noleave" -> noLeave(z);
+            case "stands" -> stands(z);
+            default -> throw new IllegalArgumentException(part);
+        }
     }
 
     /** What's still missing before this arena can host a festival, empty if nothing. */
@@ -55,7 +79,9 @@ public final class Arena {
         if (noLeave == null) out.add("no NoLeaveZone");
         if (zone != null && noLeave != null && !zone.encloses(noLeave)) out.add("NoLeaveZone sticks out of the arena zone");
         if (spawns.size() < minPlayers) out.add("needs at least " + minPlayers + " entry points (has " + spawns.size() + ")");
+        if (noLeave != null && spawns.stream().anyMatch(s -> !noLeave.contains(s.x(), s.y(), s.z()))) out.add("an entry point is outside the NoLeaveZone");
         if (stands == null) out.add("no spectator stands");
+        if (zone != null && stands != null && !zone.encloses(stands)) out.add("stands stick out of the arena zone");
         if (stands != null && noLeave != null && stands.intersects(noLeave)) out.add("stands overlap the NoLeaveZone");
         if (standSpawns.isEmpty()) out.add("no spectator spawn points");
         if (!snapshotted) out.add("no clean snapshot yet (/radahn arena snapshot " + name + ")");
