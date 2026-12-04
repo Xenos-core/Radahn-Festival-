@@ -53,10 +53,10 @@ final class TestCommands {
 
     private int run(CommandContext<CommandSourceStack> ctx, String name, Consumer<Player> run) {
         if (!(ctx.getSource().getExecutor() instanceof Player p)) {
-            ctx.getSource().getSender().sendMessage(Component.text("Players only."));
+            plugin.messages().send(ctx.getSource().getSender(), "players-only");
             return 0;
         }
-        p.sendActionBar(plugin.messages().parse("<muted>test <grad><name></grad>", net.kyori.adventure.text.minimessage.tag.resolver.Placeholder.unparsed("name", name)));
+        p.sendActionBar(plugin.messages().get("test.running", Placeholder.unparsed("name", name)));
         plugin.tasks().entity(p, () -> run.accept(p));
         return Command.SINGLE_SUCCESS;
     }
@@ -96,7 +96,7 @@ final class TestCommands {
     }
 
     private void ban(Player p) {
-        fx().ritual().play(p, () -> p.sendActionBar(Component.text("ritual done (no ban in test)")));
+        fx().ritual().play(p, () -> p.sendActionBar(plugin.messages().get("test.ritual-done")));
     }
 
     private void victory(Player p) {

@@ -218,6 +218,10 @@ festival:
   armor-taken: "<prefix>You took <soft><player></soft>'s armor."
   command-blocked: "<prefix><bad>That command is locked during the fight."
 
+test:
+  running: "<muted>test</muted> <grad><name></grad>"
+  ritual-done: "<muted>ritual done</muted> <text>(no ban in a test)"
+
 ban:
   banned: "<prefix><soft><player></soft> is banned from festivals."
   unbanned: "<prefix><soft><player></soft> can join festivals again."
