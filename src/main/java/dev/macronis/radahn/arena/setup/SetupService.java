@@ -73,6 +73,7 @@ public final class SetupService implements Listener {
                 Placeholder.unparsed("x", String.valueOf(block.getBlockX())),
                 Placeholder.unparsed("y", String.valueOf(block.getBlockY())),
                 Placeholder.unparsed("z", String.valueOf(block.getBlockZ())));
+        plugin.outlines().selection(player);
     }
 
     public void clear(Player player) {

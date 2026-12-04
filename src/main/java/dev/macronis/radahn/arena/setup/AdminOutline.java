@@ -14,7 +14,9 @@ import org.bukkit.Particle;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
+import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
+import org.bukkit.inventory.ItemStack;
 
 import java.util.Map;
 import java.util.UUID;
@@ -29,7 +31,7 @@ import java.util.concurrent.ConcurrentHashMap;
  *   <li>secondary - NoLeaveZone</li>
  *   <li>good - spectator stands</li>
  *   <li>soft - entry points, accent - stand spawns</li>
- *   <li>white - your current wand selection</li>
+ *   <li>white - your current wand selection, corner 1 primary, corner 2 secondary</li>
  * </ul>
  */
 public final class AdminOutline implements Listener {
@@ -44,6 +46,8 @@ public final class AdminOutline implements Listener {
 
     private final RadahnFestival plugin;
     private final Map<UUID, View> viewers = new ConcurrentHashMap<>();
+    private final Map<UUID, ScheduledTask> selectionViews = new ConcurrentHashMap<>();
+    private final Map<UUID, Long> selectionTouched = new ConcurrentHashMap<>();
 
     public AdminOutline(RadahnFestival plugin) {
         this.plugin = plugin;
@@ -106,10 +110,50 @@ public final class AdminOutline implements Listener {
             for (Spot s : arena.standSpawns()) pillar(player, s, pal.dust(pal.accent(), 1.1f), 0.8);
         }
 
+        drawSelection(player);
+    }
+
+    /**
+     * Keeps the wand selection visible, like a WorldEdit CUI: while the wand is in hand,
+     * and for a few seconds after the last corner change.
+     */
+    public void selection(Player player) {
+        UUID id = player.getUniqueId();
+        selectionTouched.put(id, System.currentTimeMillis());
+        if (selectionViews.containsKey(id)) return;
+        ScheduledTask task = plugin.tasks().entityTimer(player, 1, 4, t -> {
+            long linger = Math.max(3, plugin.settings().setup().flashSeconds()) * 1000L;
+            boolean holding = holdsWand(player);
+            if (!player.isOnline() || (!holding && System.currentTimeMillis() - selectionTouched.getOrDefault(id, 0L) > linger)) {
+                t.cancel();
+                selectionViews.remove(id);
+                return;
+            }
+            if (!enabled(player)) drawSelection(player);
+        });
+        if (task != null) selectionViews.put(id, task);
+    }
+
+    private boolean holdsWand(Player player) {
+        var inv = player.getInventory();
+        return plugin.setup().isWand(inv.getItemInMainHand()) || plugin.setup().isWand(inv.getItemInOffHand());
+    }
+
+    private void drawSelection(Player player) {
         var sel = plugin.setup().selection(player);
-        if (sel.complete() && sel.first().getWorld().getName().equals(world)) {
-            shape(player, Cuboid.of(sel.first(), sel.second()), SELECTION);
+        String world = player.getWorld().getName();
+        Palette pal = plugin.messages().palette();
+        Location a = sel.first(), b = sel.second();
+        if (sel.complete() && a.getWorld().getName().equals(world)) {
+            box(player, Cuboid.of(a, b), SELECTION);
         }
+        if (a != null && a.getWorld().getName().equals(world)) marker(player, a, pal.dust(pal.primary(), 1.0f));
+        if (b != null && b.getWorld().getName().equals(world)) marker(player, b, pal.dust(pal.secondary(), 1.0f));
+    }
+
+    private void marker(Player player, Location at, Particle.DustOptions dust) {
+        int x = at.getBlockX(), y = at.getBlockY(), z = at.getBlockZ();
+        box(player, new Cuboid(at.getWorld().getName(), x, y, z, x, y, z), dust, 0.25);
     }
 
     private void shape(Player player, Zone zone, Particle.DustOptions dust) {
@@ -134,6 +178,14 @@ public final class AdminOutline implements Listener {
             point(player, eye, x, y1, z, dust);
             point(player, eye, x, y2, z, dust);
         }
+        // a ring at your own height so the edge is visible from inside
+        double yFeet = Math.floor(eye.getY()) + 0.1;
+        if (yFeet > y1 + 1 && yFeet < y2 - 1) {
+            for (int i = 0; i < points; i++) {
+                double a = Math.PI * 2 * i / points;
+                point(player, eye, c.x() + Math.cos(a) * c.radius(), yFeet, c.z() + Math.sin(a) * c.radius(), dust);
+            }
+        }
         for (int p = 0; p < POSTS; p++) {
             double a = Math.PI * 2 * p / POSTS;
             line(player, eye, c.x() + Math.cos(a) * c.radius(), y1, c.z() + Math.sin(a) * c.radius(), 0, 1, 0, y2 - y1, step, dust);
@@ -142,12 +194,16 @@ public final class AdminOutline implements Listener {
     }
 
     private void box(Player player, Cuboid c, Particle.DustOptions dust) {
+        box(player, c, dust, 0);
+    }
+
+    private void box(Player player, Cuboid c, Particle.DustOptions dust, double fixedStep) {
         double x1 = c.minX(), y1 = c.minY(), z1 = c.minZ();
         double x2 = c.maxX() + 1, y2 = c.maxY() + 1, z2 = c.maxZ() + 1;
 
         // spread a fixed budget of points over all 12 edges so huge arenas don't flood the client
         double edges = 4 * ((x2 - x1) + (y2 - y1) + (z2 - z1));
-        double step = Math.max(0.5, edges / MAX_POINTS);
+        double step = fixedStep > 0 ? fixedStep : Math.max(0.5, edges / MAX_POINTS);
 
         Location eye = player.getLocation();
         double[][] corners = {{x1, z1}, {x2, z1}, {x1, z2}, {x2, z2}};
@@ -179,8 +235,21 @@ public final class AdminOutline implements Listener {
         }
     }
 
+    @EventHandler(ignoreCancelled = true)
+    public void onHeld(PlayerItemHeldEvent event) {
+        Player player = event.getPlayer();
+        ItemStack item = player.getInventory().getItem(event.getNewSlot());
+        if (!plugin.setup().isWand(item) || !player.hasPermission("radahn.admin")) return;
+        var sel = plugin.setup().selection(player);
+        if (sel.first() != null || sel.second() != null) selection(player);
+    }
+
     @EventHandler
     public void onQuit(PlayerQuitEvent event) {
-        stop(event.getPlayer().getUniqueId());
+        UUID id = event.getPlayer().getUniqueId();
+        stop(id);
+        ScheduledTask t = selectionViews.remove(id);
+        if (t != null) t.cancel();
+        selectionTouched.remove(id);
     }
 }
