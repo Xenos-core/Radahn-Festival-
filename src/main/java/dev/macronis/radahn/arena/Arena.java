@@ -1,5 +1,7 @@
 package dev.macronis.radahn.arena;
 
+import org.bukkit.Location;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -53,6 +55,15 @@ public final class Arena {
         return world;
     }
 
+    /**
+     * The stands minus the pit. That way the stands can be a big circle or box around the
+     * NoLeaveZone and spectators still can't step into the fight.
+     */
+    public boolean inStands(Location loc) {
+        Zone s = stands, pit = noLeave;
+        return s != null && s.contains(loc) && (pit == null || !pit.contains(loc));
+    }
+
     /** One of the three areas by its setup name: zone, noleave or stands. */
     public Zone part(String part) {
         return switch (part) {
@@ -82,7 +93,8 @@ public final class Arena {
         if (noLeave != null && spawns.stream().anyMatch(s -> !noLeave.contains(s.x(), s.y(), s.z()))) out.add("an entry point is outside the NoLeaveZone");
         if (stands == null) out.add("no spectator stands");
         if (zone != null && stands != null && !zone.encloses(stands)) out.add("stands stick out of the arena zone");
-        if (stands != null && noLeave != null && stands.intersects(noLeave)) out.add("stands overlap the NoLeaveZone");
+        if (stands != null && noLeave != null && noLeave.encloses(stands)) out.add("the stands sit inside the NoLeaveZone");
+        if (noLeave != null && standSpawns.stream().anyMatch(s -> noLeave.contains(s.x(), s.y(), s.z()))) out.add("a stand spawn is inside the NoLeaveZone");
         if (standSpawns.isEmpty()) out.add("no spectator spawn points");
         if (!snapshotted) out.add("no clean snapshot yet (/radahn arena snapshot " + name + ")");
         return out;

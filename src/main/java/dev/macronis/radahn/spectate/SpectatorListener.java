@@ -1,6 +1,7 @@
 package dev.macronis.radahn.spectate;
 
 import dev.macronis.radahn.RadahnFestival;
+import dev.macronis.radahn.arena.Arena;
 import dev.macronis.radahn.arena.Zone;
 import dev.macronis.radahn.session.Role;
 import dev.macronis.radahn.session.Sessions;
@@ -161,14 +162,20 @@ public final class SpectatorListener implements Listener {
         Sessions.Entry entry = sessions.get(event.getPlayer());
         if (entry == null || entry.role() != Role.SPECTATOR || entry.releasing()) return;
 
-        Zone stands = entry.arena().stands();
-        if (stands == null || stands.contains(event.getTo())) return;
+        Arena arena = entry.arena();
+        Zone stands = arena.stands();
+        if (stands == null || arena.inStands(event.getTo())) return;
 
         Player p = event.getPlayer();
-        if (stands.contains(event.getFrom())) {
-            // walked into the edge: hold them on their side and nudge them back in
+        if (arena.inStands(event.getFrom())) {
+            // walked into the edge: hold them on their side and nudge them back in,
+            // away from the pit if that's the wall they hit, otherwise towards the middle of the stands
+            Zone pit = arena.noLeave();
+            boolean intoPit = pit != null && pit.contains(event.getTo());
             event.setTo(event.getFrom());
-            Vector in = stands.center().subtract(event.getFrom().toVector()).setY(0);
+            Vector in = intoPit
+                    ? event.getFrom().toVector().subtract(pit.center()).setY(0)
+                    : stands.center().subtract(event.getFrom().toVector()).setY(0);
             if (in.lengthSquared() > 0.01) p.setVelocity(in.normalize().multiply(0.35).setY(0.15));
             p.playSound(p, Sound.BLOCK_AMETHYST_BLOCK_HIT, 0.5f, 0.6f);
         } else {
@@ -186,8 +193,7 @@ public final class SpectatorListener implements Listener {
     public void onTeleport(PlayerTeleportEvent event) {
         Sessions.Entry entry = sessions.get(event.getPlayer());
         if (entry == null || entry.role() != Role.SPECTATOR || entry.releasing()) return;
-        Zone stands = entry.arena().stands();
-        if (stands != null && !stands.contains(event.getTo())) {
+        if (entry.arena().stands() != null && !entry.arena().inStands(event.getTo())) {
             // /tpa, /home, /spawn from other plugins - nope, /leave is the way out
             event.setCancelled(true);
         }

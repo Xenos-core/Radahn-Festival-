@@ -106,7 +106,7 @@ public final class SpectatorService {
         entry.role(Role.SPECTATOR);
         prepare(player);
         Location target = randomSpawn(entry.arena());
-        if (target != null && (entry.arena().stands() == null || !entry.arena().stands().contains(player.getLocation()))) {
+        if (target != null && !entry.arena().inStands(player.getLocation())) {
             entry.releasing(true);
             player.teleportAsync(target, PlayerTeleportEvent.TeleportCause.PLUGIN).thenAccept(ok -> entry.releasing(false));
         }

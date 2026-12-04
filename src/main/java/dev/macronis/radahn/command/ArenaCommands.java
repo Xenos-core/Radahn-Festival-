@@ -114,7 +114,7 @@ final class ArenaCommands {
             saved(p, a, "arena.spawns-cleared");
         }));
         arena.then(named("addstandspawn", (p, a) -> {
-            if (a.stands() == null || !a.stands().contains(p.getLocation())) {
+            if (!a.inStands(p.getLocation())) {
                 fail(p, "arena.not-in-stands", a);
                 return;
             }
@@ -205,8 +205,10 @@ final class ArenaCommands {
                 fail(p, "arena.outside", a, partName);
                 return;
             }
-            Zone other = part.equals("noleave") ? a.stands() : a.noLeave();
-            if (other != null && other.intersects(shape)) {
+            // the stands may wrap around the pit (the pit is cut out of them), just not sit inside it
+            Zone pit = part.equals("noleave") ? shape : a.noLeave();
+            Zone stands = part.equals("stands") ? shape : a.stands();
+            if (pit != null && stands != null && pit.encloses(stands)) {
                 fail(p, "arena.stands-in-pit", a);
                 return;
             }
@@ -323,7 +325,7 @@ final class ArenaCommands {
 
         List<Step> steps = new ArrayList<>();
         steps.add(zoneStep("zone", a.zone(), null, n));
-        steps.add(zoneStep("noleave", a.noLeave(), problem(a.zone(), a.noLeave(), a.stands()), n));
+        steps.add(zoneStep("noleave", a.noLeave(), problem(a.zone(), a.noLeave(), null), n));
         steps.add(zoneStep("stands", a.stands(), problem(a.zone(), a.stands(), a.noLeave()), n));
         steps.add(new Step("spawns", a.spawns().size() >= min, m.get("arena.status.details.spawns",
                 Placeholder.unparsed("count", String.valueOf(a.spawns().size())),
@@ -377,11 +379,11 @@ final class ArenaCommands {
         return new Step(id, problem == null, detail, command);
     }
 
-    /** What's wrong with an inner part, if anything: outside the zone, or overlapping its neighbour. */
-    private static String problem(Zone zone, Zone part, Zone neighbour) {
+    /** What's wrong with an inner part, if anything: outside the zone, or swallowed by the pit. */
+    private static String problem(Zone zone, Zone part, Zone pit) {
         if (part == null || zone == null) return null;
         if (!zone.encloses(part)) return "outside";
-        if (neighbour != null && neighbour.intersects(part)) return "overlap";
+        if (pit != null && pit.encloses(part)) return "overlap";
         return null;
     }
 
