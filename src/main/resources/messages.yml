@@ -21,3 +21,19 @@ announce:
 reloaded: "<prefix>Config and messages reloaded."
 no-permission: "<prefix><red>You can't do that."
 players-only: "<prefix><red>Only players can do that."
+
+help:
+  - "<gradient:#8b0000:#ff7a18><bold>Radahn Festival</bold></gradient> <dark_gray>by Macronis"
+  - "<gray>/radahn keys <dark_gray>- <white>your festival keys"
+  - "<gray>/radahn buykey [amount] <dark_gray>- <white>buy keys"
+
+keys:
+  balance: "<prefix>You have <yellow><keys></yellow> festival key(s)."
+  bought: "<prefix>Bought <yellow><amount></yellow> key(s) for <gold><price></gold>. You now have <yellow><keys></yellow>."
+  not-enough-money: "<prefix><red>You need <gold><price></gold> for that."
+  buying-disabled: "<prefix><red>Keys can't be bought on this server."
+  no-economy: "<prefix><red>No economy found, ask an admin."
+  failed: "<prefix><red>Something went wrong, your money wasn't taken."
+  loading: "<prefix><gray>Your festival data is still loading, try again in a second."
+  admin-edited: "<prefix><white><player></white> now has <yellow><keys></yellow> key(s)."
+  unknown-player: "<prefix><red>Never seen a player called <white><player></white>."
