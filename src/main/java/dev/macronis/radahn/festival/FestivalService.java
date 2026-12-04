@@ -12,7 +12,10 @@ import dev.macronis.radahn.session.PlayerStash;
 import dev.macronis.radahn.session.Role;
 import dev.macronis.radahn.session.Sessions;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
+import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.JoinConfiguration;
+import net.kyori.adventure.text.object.ObjectContents;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import net.kyori.adventure.title.Title;
@@ -57,6 +60,7 @@ public final class FestivalService {
     private volatile Festival current;
     private ScheduledTask clock;
     private ScheduledTask signingTask;
+    private volatile BossBar lootBar;
 
     public FestivalService(RadahnFestival plugin, Sessions sessions) {
         this.plugin = plugin;
@@ -436,6 +440,17 @@ public final class FestivalService {
         }
         f.phase(Phase.LOOTING);
         f.secondsLeft(loot);
+        lootBar = BossBar.bossBar(lootTitle(loot), 1f, BossBar.Color.RED, BossBar.Overlay.NOTCHED_10);
+        arenaPlayers(f, p -> p.showBossBar(lootBar));
+        Player champ = Bukkit.getPlayer(winner);
+        if (champ != null) {
+            Component title = plugin.messages().get("festival.victory-title");
+            Component sub = plugin.messages().get("festival.victory-subtitle", Placeholder.unparsed("time", clock(loot)));
+            plugin.tasks().entity(champ, () -> {
+                champ.showTitle(Title.title(title, sub));
+                champ.playSound(champ, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
+            });
+        }
         broadcastArena(f, "festival.last-standing", Placeholder.unparsed("player", f.name(winner)),
                 Placeholder.unparsed("time", clock(loot)));
     }
@@ -448,8 +463,21 @@ public final class FestivalService {
             finish(f);
             return;
         }
-        Component bar = plugin.messages().get("festival.loot-bar", Placeholder.unparsed("time", clock(left)));
-        p.sendActionBar(bar);
+        if (lootBar != null) {
+            lootBar.name(lootTitle(left));
+            lootBar.progress(Math.clamp(left / (float) plugin.settings().festival().lootSeconds(), 0f, 1f));
+        }
+    }
+
+    private Component lootTitle(int left) {
+        return plugin.messages().get("festival.loot-bar", Placeholder.unparsed("time", clock(left)));
+    }
+
+    private void hideLootBar() {
+        BossBar bar = lootBar;
+        if (bar == null) return;
+        lootBar = null;
+        for (Player p : Bukkit.getOnlinePlayers()) p.hideBossBar(bar);
     }
 
     private void finish(Festival f) {
@@ -466,21 +494,27 @@ public final class FestivalService {
                         .replace("{uuid}", id.toString()));
             }
         }
-        if (winner != null) {
-            plugin.profiles().getOnline(winner).ifPresent(p -> p.addWin());
-            broadcast("festival.winner", Placeholder.unparsed("player", f.name(winner)),
-                    Placeholder.unparsed("kills", String.valueOf(f.kills(winner))));
-        } else {
-            broadcast("festival.no-winner");
-        }
+        if (winner != null) plugin.profiles().getOnline(winner).ifPresent(p -> p.addWin());
+        Bukkit.getServer().sendMessage(results(f, winner, podium));
+        wrapUp(f, winner, true);
+    }
+
+    /** Header, the top 3 with their heads, footer. One message so it doesn't get split by other chat. */
+    private Component results(Festival f, UUID winner, List<UUID> podium) {
+        var lines = new ArrayList<Component>();
+        lines.add(plugin.messages().get("results.header"));
+        lines.add(winner == null
+                ? plugin.messages().get("results.no-winner")
+                : plugin.messages().get("results.winner", Placeholder.unparsed("player", f.name(winner))));
         for (int i = 0; i < podium.size(); i++) {
             UUID id = podium.get(i);
-            broadcast("festival.podium-line",
-                    Placeholder.unparsed("place", String.valueOf(i + 1)),
+            lines.add(plugin.messages().get("results.place-" + (i + 1),
+                    Placeholder.component("head", Component.object(ObjectContents.playerHead(id))),
                     Placeholder.unparsed("player", f.name(id)),
-                    Placeholder.unparsed("kills", String.valueOf(f.kills(id))));
+                    Placeholder.unparsed("kills", String.valueOf(f.kills(id)))));
         }
-        wrapUp(f, winner, true);
+        lines.add(plugin.messages().get("results.footer"));
+        return Component.join(JoinConfiguration.newlines(), lines);
     }
 
     /** Sends every fighter and spectator of this festival home, then cleans the arena. */
@@ -520,6 +554,7 @@ public final class FestivalService {
     }
 
     private void close(Festival f) {
+        hideLootBar();
         if (signingTask != null) {
             signingTask.cancel();
             signingTask = null;
@@ -549,6 +584,14 @@ public final class FestivalService {
         for (UUID id : ids) {
             Player p = Bukkit.getPlayer(id);
             if (p != null) plugin.tasks().entity(p, () -> action.accept(p));
+        }
+    }
+
+    private void arenaPlayers(Festival f, Consumer<Player> action) {
+        for (Sessions.Entry e : sessions.all()) {
+            if (e.arena() != f.arena()) continue;
+            Player p = Bukkit.getPlayer(e.uuid());
+            if (p != null) action.accept(p);
         }
     }
 
