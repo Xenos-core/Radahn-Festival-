@@ -323,6 +323,22 @@ public final class FestivalService {
         return deaths;
     }
 
+    public SkyPull pull() {
+        return pull;
+    }
+
+    public Signing signing() {
+        return signing;
+    }
+
+    public Chains chains() {
+        return chains;
+    }
+
+    public BanRitual ritual() {
+        return ritual;
+    }
+
     /**
      * Takes someone out of the fight. Safe from any thread; the win check happens
      * on the next clock tick.
