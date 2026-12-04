@@ -2,6 +2,7 @@ package dev.macronis.radahn.util;
 
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.Location;
+import org.bukkit.World;
 import org.bukkit.entity.Entity;
 import org.bukkit.plugin.Plugin;
 
@@ -62,6 +63,11 @@ public final class Tasks {
     public ScheduledTask regionTimer(Location at, long delayTicks, long periodTicks, Consumer<ScheduledTask> task) {
         return plugin.getServer().getRegionScheduler()
                 .runAtFixedRate(plugin, at, task, Math.max(1, delayTicks), Math.max(1, periodTicks));
+    }
+
+    public ScheduledTask chunkTimer(World world, int chunkX, int chunkZ, long periodTicks, Consumer<ScheduledTask> task) {
+        return plugin.getServer().getRegionScheduler()
+                .runAtFixedRate(plugin, world, chunkX, chunkZ, task, 1, Math.max(1, periodTicks));
     }
 
     // --- entities ----------------------------------------------------------

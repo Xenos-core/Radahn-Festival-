@@ -45,6 +45,8 @@ spectators:
 regeneration:
   # how many blocks we restore per region tick, keep it low if your tps dips
   blocks-per-tick: 4000
+  # how many chunks get worked on at the same time (spread over their own region threads)
+  parallel-chunks: 6
 
 storage:
   # sqlite | mysql

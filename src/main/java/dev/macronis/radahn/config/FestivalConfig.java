@@ -19,6 +19,7 @@ public record FestivalConfig(
         Fighters fighters,
         Spectators spectators,
         int blocksPerTick,
+        int regenParallelChunks,
         Storage storage
 ) {
 
@@ -97,7 +98,8 @@ public record FestivalConfig(
         );
 
         return new FestivalConfig(festival, keys, rewards, fighters, spectators,
-                Math.max(100, c.getInt("regeneration.blocks-per-tick", 4000)), storage);
+                Math.max(100, c.getInt("regeneration.blocks-per-tick", 4000)),
+                clamp(c.getInt("regeneration.parallel-chunks", 6), 1, 64), storage);
     }
 
     private static Set<String> commandSet(List<String> raw) {
