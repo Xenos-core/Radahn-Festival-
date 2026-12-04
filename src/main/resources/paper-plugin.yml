@@ -1,0 +1,17 @@
+name: RadahnFestival
+version: '${version}'
+main: dev.macronis.radahn.RadahnFestival
+description: '${description}'
+author: Macronis
+authors: [Macronis]
+api-version: '26.1'
+folia-supported: true
+
+dependencies:
+  server:
+    Vault:
+      load: BEFORE
+      required: false
+    PlaceholderAPI:
+      load: BEFORE
+      required: false
