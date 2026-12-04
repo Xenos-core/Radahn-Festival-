@@ -3,6 +3,7 @@ package dev.macronis.radahn.regen;
 import dev.macronis.radahn.RadahnFestival;
 import dev.macronis.radahn.arena.Arena;
 import dev.macronis.radahn.arena.Cuboid;
+import dev.macronis.radahn.arena.Zone;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
@@ -67,8 +68,9 @@ public final class RegenService {
      * {@code progress} gets 0-100.
      */
     public CompletableFuture<Result> snapshot(Arena arena, IntConsumer progress) {
-        Cuboid box = arena.zone();
-        if (box == null) return CompletableFuture.completedFuture(Result.NO_ZONE);
+        if (arena.zone() == null) return CompletableFuture.completedFuture(Result.NO_ZONE);
+        // circles are saved as their bounding box, the restore only writes inside the circle
+        Cuboid box = arena.zone().bounds();
         if (arena.status() != Arena.Status.READY) return CompletableFuture.completedFuture(Result.BUSY);
         World world = Bukkit.getWorld(box.world());
         if (world == null) return CompletableFuture.completedFuture(Result.WORLD_MISSING);
@@ -154,9 +156,11 @@ public final class RegenService {
             Map<Long, Slice> byKey = new HashMap<>();
             for (Slice s : snapshot.slices()) byKey.put(s.key(), s);
             int budget = Math.max(64, plugin.settings().blocksPerTick() / parallel());
+            Zone zone = arena.zone();
+            Zone mask = zone != null && zone.bounds().equals(snapshot.box()) ? zone : snapshot.box();
 
             return pump(new ArrayList<>(byKey.keySet()), progress,
-                    key -> restoreChunk(world, snapshot.box(), byKey.get(key), budget))
+                    key -> restoreChunk(world, snapshot.box(), mask, byKey.get(key), budget))
                     .thenApply(v -> Result.OK);
         }).exceptionally(err -> {
             plugin.getLogger().log(Level.SEVERE, "Restoring " + arena.name() + " failed", err);
@@ -170,19 +174,19 @@ public final class RegenService {
         });
     }
 
-    private CompletableFuture<Void> restoreChunk(World world, Cuboid box, Slice slice, int budget) {
+    private CompletableFuture<Void> restoreChunk(World world, Cuboid box, Zone mask, Slice slice, int budget) {
         var future = new CompletableFuture<Void>();
         int cx = slice.chunkX(), cz = slice.chunkZ();
 
         Bukkit.getRegionScheduler().execute(plugin, world, cx, cz, () ->
                 world.getChunkAtAsync(cx, cz, true).thenAccept(chunk -> {
                     chunk.addPluginChunkTicket(plugin);
-                    var job = new ChunkJob(world, box, slice, budget);
+                    var job = new ChunkJob(world, box, mask, slice, budget);
                     plugin.tasks().chunkTimer(world, cx, cz, 1, task -> {
                         try {
                             if (!job.step()) return;
                             task.cancel();
-                            sweep(chunk, box);
+                            sweep(chunk, mask);
                             chunk.removePluginChunkTicket(plugin);
                             future.complete(null);
                         } catch (RuntimeException e) {
@@ -201,14 +205,16 @@ public final class RegenService {
     /** Walks one slice, a budget's worth per tick. */
     private final class ChunkJob {
         private final World world;
+        private final Zone mask;
         private final BlockData[] palette;
         private final Slice.Reader reader;
         private final int x0, z0, y0, nx, nz, total;
         private final int budget;
         private int i;
 
-        ChunkJob(World world, Cuboid box, Slice slice, int budget) {
+        ChunkJob(World world, Cuboid box, Zone mask, Slice slice, int budget) {
             this.world = world;
+            this.mask = mask instanceof Cuboid ? null : mask;
             this.budget = budget;
             this.reader = new Slice.Reader(slice.data());
             this.palette = new BlockData[slice.palette().length];
@@ -234,6 +240,7 @@ public final class RegenService {
                 int z = z0 + (i / nx) % nz;
                 int y = y0 + i / (nx * nz);
                 i++;
+                if (mask != null && !mask.containsBlock(x, y, z)) continue;
                 if (!world.getBlockData(x, y, z).equals(want)) {
                     world.getBlockAt(x, y, z).setBlockData(want, false);
                     written++;
@@ -254,7 +261,7 @@ public final class RegenService {
     }
 
     /** Drops, crystals, arrows, tnt and the like. Anything the fight left lying around. */
-    private static void sweep(Chunk chunk, Cuboid box) {
+    private static void sweep(Chunk chunk, Zone box) {
         for (Entity e : chunk.getEntities()) {
             if (!box.contains(e.getLocation())) continue;
             if (e instanceof Item || e instanceof ExperienceOrb || e instanceof EnderCrystal
