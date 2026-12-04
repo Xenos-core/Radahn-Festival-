@@ -1,7 +1,7 @@
 package dev.macronis.radahn.festival;
 
 import dev.macronis.radahn.RadahnFestival;
-import dev.macronis.radahn.arena.Cuboid;
+import dev.macronis.radahn.arena.Zone;
 import dev.macronis.radahn.session.Role;
 import dev.macronis.radahn.session.Sessions;
 import org.bukkit.Location;
@@ -90,7 +90,7 @@ public final class FighterListener implements Listener {
         }
 
         if (!event.hasChangedBlock()) return;
-        Cuboid pit = entry.arena().noLeave();
+        Zone pit = entry.arena().noLeave();
         if (pit == null || pit.contains(to)) return;
 
         Player p = event.getPlayer();
@@ -106,7 +106,7 @@ public final class FighterListener implements Listener {
         }
     }
 
-    private void bounce(Player p, Cuboid pit, Location from) {
+    private void bounce(Player p, Zone pit, Location from) {
         Vector in = pit.center().subtract(from.toVector()).setY(0);
         if (in.lengthSquared() > 0.01) p.setVelocity(in.normalize().multiply(0.6).setY(0.25));
         p.getWorld().spawnParticle(Particle.DUST_COLOR_TRANSITION, from.clone().add(0, 1, 0), 14, 0.3, 0.6, 0.3, 0,
@@ -118,7 +118,7 @@ public final class FighterListener implements Listener {
     public void onTeleport(PlayerTeleportEvent event) {
         Sessions.Entry entry = fighter(event.getPlayer());
         if (entry == null || entry.releasing()) return;
-        Cuboid pit = entry.arena().noLeave();
+        Zone pit = entry.arena().noLeave();
         // pearls, chorus, /tpa, /home... nothing lands outside the pit
         if (pit != null && !pit.contains(event.getTo())) event.setCancelled(true);
     }
@@ -130,26 +130,22 @@ public final class FighterListener implements Listener {
         if (!(proj instanceof EnderPearl pearl) || !(proj.getShooter() instanceof Player shooter)) return;
         Sessions.Entry entry = fighter(shooter);
         if (entry == null) return;
-        Cuboid pit = entry.arena().noLeave();
+        Zone pit = entry.arena().noLeave();
         if (pit == null) return;
 
         // entity task dies with the pearl, so nothing to clean up
         plugin.tasks().entityTimer(pearl, 1, 1, task -> mirror(pearl, pit));
     }
 
-    private void mirror(EnderPearl pearl, Cuboid pit) {
+    // flat walls flip an axis, round walls mirror along the radius
+    private void mirror(EnderPearl pearl, Zone pit) {
         Location at = pearl.getLocation();
         Vector v = pearl.getVelocity();
-        double nx = at.getX() + v.getX(), ny = at.getY() + v.getY(), nz = at.getZ() + v.getZ();
-
-        boolean hit = false;
-        if (nx < pit.minX() || nx > pit.maxX() + 1) { v.setX(-v.getX()); hit = true; }
-        if (nz < pit.minZ() || nz > pit.maxZ() + 1) { v.setZ(-v.getZ()); hit = true; }
-        if (ny > pit.maxY() + 1) { v.setY(-Math.abs(v.getY())); hit = true; }
-        if (!hit) return;
+        if (!pit.reflect(at, v)) return;
 
         pearl.setVelocity(v.multiply(0.85));
         at.getWorld().spawnParticle(Particle.END_ROD, at, 8, 0.1, 0.1, 0.1, 0.05);
+        at.getWorld().spawnParticle(Particle.DUST_COLOR_TRANSITION, at, 6, 0.15, 0.15, 0.15, 0, plugin.messages().palette().fade(1f));
         at.getWorld().playSound(at, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 0.8f, 1.6f);
     }
 
@@ -192,7 +188,7 @@ public final class FighterListener implements Listener {
     public void onBreak(BlockBreakEvent event) {
         Sessions.Entry entry = fighter(event.getPlayer());
         if (entry == null) return;
-        Cuboid pit = entry.arena().noLeave();
+        Zone pit = entry.arena().noLeave();
         if (frozen() || pit == null || !pit.containsBlock(event.getBlock().getX(), event.getBlock().getY(), event.getBlock().getZ())) {
             event.setCancelled(true);
         }
@@ -202,7 +198,7 @@ public final class FighterListener implements Listener {
     public void onPlace(BlockPlaceEvent event) {
         Sessions.Entry entry = fighter(event.getPlayer());
         if (entry == null) return;
-        Cuboid pit = entry.arena().noLeave();
+        Zone pit = entry.arena().noLeave();
         if (frozen() || pit == null || !pit.containsBlock(event.getBlock().getX(), event.getBlock().getY(), event.getBlock().getZ())) {
             event.setCancelled(true);
         }

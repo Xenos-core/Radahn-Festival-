@@ -1,7 +1,7 @@
 package dev.macronis.radahn.spectate;
 
 import dev.macronis.radahn.RadahnFestival;
-import dev.macronis.radahn.arena.Cuboid;
+import dev.macronis.radahn.arena.Zone;
 import dev.macronis.radahn.session.Role;
 import dev.macronis.radahn.session.Sessions;
 import io.papermc.paper.event.player.PlayerPickItemEvent;
@@ -161,7 +161,7 @@ public final class SpectatorListener implements Listener {
         Sessions.Entry entry = sessions.get(event.getPlayer());
         if (entry == null || entry.role() != Role.SPECTATOR || entry.releasing()) return;
 
-        Cuboid stands = entry.arena().stands();
+        Zone stands = entry.arena().stands();
         if (stands == null || stands.contains(event.getTo())) return;
 
         Player p = event.getPlayer();
@@ -186,7 +186,7 @@ public final class SpectatorListener implements Listener {
     public void onTeleport(PlayerTeleportEvent event) {
         Sessions.Entry entry = sessions.get(event.getPlayer());
         if (entry == null || entry.role() != Role.SPECTATOR || entry.releasing()) return;
-        Cuboid stands = entry.arena().stands();
+        Zone stands = entry.arena().stands();
         if (stands != null && !stands.contains(event.getTo())) {
             // /tpa, /home, /spawn from other plugins - nope, /leave is the way out
             event.setCancelled(true);
