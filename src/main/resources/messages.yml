@@ -28,6 +28,8 @@ help:
   - "<gray>/radahn buykey [amount] <dark_gray>- <white>buy keys"
   - "<gray>/radahn join <dark_gray>- <white>sign up for the festival (1 key)"
   - "<gray>/radahn watch [arena] <dark_gray>- <white>watch from the stands"
+  - "<gray>/radahn stats [player] <dark_gray>- <white>festival stats"
+  - "<gray>/radahn top <dark_gray>- <white>top warriors"
   - "<gray>/leave <dark_gray>- <white>leave the festival"
 
 keys:
@@ -146,9 +148,8 @@ festival:
   fled: "<prefix><white><player></white> vanished from the festival. <dark_gray>(<left> left)"
   last-standing: "<prefix><gold><player></gold> is the last one standing! <white><time></white> to loot."
   loot-bar: "<gold>Loot what you want</gold> <dark_gray>-</dark_gray> <white><time></white>"
-  winner: "<prefix><gradient:#ffb347:#ff3b1f><bold><player></bold></gradient> won the Festival of Radahn with <white><kills></white> kills!"
-  no-winner: "<prefix>Nobody walked out of the festival."
-  podium-line: "<prefix>  <gold>#<place></gold> <white><player></white> <dark_gray>- <gray><kills> kills"
+  victory-title: "<gradient:#ffb347:#ff3b1f><bold>VICTORY</bold></gradient>"
+  victory-subtitle: "<gray>the spoils are yours for <white><time></white>"
   banished: "<prefix><white><player></white> was banished from the festival. <dark_gray>(<left> left)"
   armor-taken: "<prefix>You took <white><player></white>'s armor."
   command-blocked: "<prefix><red>That command is locked during the fight."
@@ -158,3 +159,25 @@ ban:
   unbanned: "<prefix><white><player></white> can join festivals again."
   unknown: "<prefix><red>Never seen <white><player></white> before."
   you: "<prefix><red>You've been banned from the festival.</red> <gray>Reason: <white><reason>"
+
+# <head> is the player's head icon in chat
+results:
+  header:
+    - ""
+    - "<gradient:#5a0000:#ff3b1f:#ffb347><bold>      ⚔ THE FESTIVAL HAS ENDED ⚔</bold></gradient>"
+  winner: "<gray>   Champion of Radahn: <gradient:#ffb347:#ff3b1f><bold><player></bold></gradient>"
+  no-winner: "<gray>   Nobody walked out alive."
+  place-1: "   <gold>①</gold> <head> <white><player></white> <dark_gray>- <gray><kills> kills"
+  place-2: "   <#c0c0c0>②</#c0c0c0> <head> <white><player></white> <dark_gray>- <gray><kills> kills"
+  place-3: "   <#cd7f32>③</#cd7f32> <head> <white><player></white> <dark_gray>- <gray><kills> kills"
+  footer: ""
+
+stats:
+  self:
+    - "<gradient:#8b0000:#ff7a18><bold><player></bold></gradient> <dark_gray>festival stats"
+    - "<gray>Wins <white><wins></white>  <gray>Kills <white><kills></white>  <gray>Deaths <white><deaths></white>  <gray>K/D <white><kd></white>"
+    - "<gray>Festivals played <white><played></white>  <gray>Keys <yellow><keys></yellow>"
+  unknown: "<prefix><red>No festival stats for <white><player></white>."
+  top-header: "<gradient:#8b0000:#ff7a18><bold>Top warriors of Radahn</bold></gradient>"
+  top-line: "<gold>#<place></gold> <head> <white><player></white> <dark_gray>- <gray><wins> wins, <kills> kills"
+  top-empty: "<prefix>Nobody has won a festival yet."

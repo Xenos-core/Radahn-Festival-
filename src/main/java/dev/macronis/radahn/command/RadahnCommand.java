@@ -1,5 +1,8 @@
 package dev.macronis.radahn.command;
 
+import net.kyori.adventure.text.object.ObjectContents;
+import net.kyori.adventure.text.Component;
+import dev.macronis.radahn.storage.ProfileRepository;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
@@ -62,6 +65,15 @@ public final class RadahnCommand {
                                 .suggests(arenaCommands.arenaNames())
                                 .executes(ctx -> watch(ctx, StringArgumentType.getString(ctx, "arena")))))
                 .then(literal("leave").executes(this::leave))
+                .then(literal("stats")
+                        .requires(perm("radahn.stats"))
+                        .executes(ctx -> stats(ctx, null))
+                        .then(argument("player", StringArgumentType.word())
+                                .suggests(onlinePlayers())
+                                .executes(ctx -> stats(ctx, StringArgumentType.getString(ctx, "player")))))
+                .then(literal("top")
+                        .requires(perm("radahn.stats"))
+                        .executes(this::top))
                 .then(literal("join")
                         .requires(perm("radahn.play"))
                         .executes(this::join))
@@ -149,6 +161,77 @@ public final class RadahnCommand {
             else plugin.spectators().leave(player);
         });
         return Command.SINGLE_SUCCESS;
+    }
+
+    private int stats(CommandContext<CommandSourceStack> ctx, String name) {
+        CommandSender sender = ctx.getSource().getSender();
+        if (name == null) {
+            if (!(sender instanceof Player self)) {
+                plugin.messages().send(sender, "players-only");
+                return 0;
+            }
+            name = self.getName();
+        }
+        String who = name;
+        plugin.profiles().lookup(who).thenAccept(found -> {
+            if (found.isEmpty()) {
+                plugin.messages().send(sender, "stats.unknown", Placeholder.unparsed("player", who));
+                return;
+            }
+            var p = found.get();
+            String kd = p.deaths() == 0 ? String.valueOf(p.kills()) : String.format(Locale.ROOT, "%.2f", p.kills() / (double) p.deaths());
+            plugin.messages().send(sender, "stats.self",
+                    Placeholder.unparsed("player", p.name()),
+                    Placeholder.unparsed("wins", String.valueOf(p.wins())),
+                    Placeholder.unparsed("kills", String.valueOf(p.kills())),
+                    Placeholder.unparsed("deaths", String.valueOf(p.deaths())),
+                    Placeholder.unparsed("kd", kd),
+                    Placeholder.unparsed("played", String.valueOf(p.played())),
+                    Placeholder.unparsed("keys", String.valueOf(p.keys())));
+        });
+        return Command.SINGLE_SUCCESS;
+    }
+
+    // a leaderboard doesn't need to be fresher than a minute, keeps people from spamming the db
+    private volatile List<ProfileRepository.TopEntry> topCache = List.of();
+    private volatile long topAt;
+
+    private int top(CommandContext<CommandSourceStack> ctx) {
+        CommandSender sender = ctx.getSource().getSender();
+        if (System.currentTimeMillis() - topAt < 60_000) {
+            showTop(sender, topCache);
+            return Command.SINGLE_SUCCESS;
+        }
+        plugin.tasks().io(() -> {
+            try {
+                return plugin.profiles().repository().top(10);
+            } catch (SQLException e) {
+                plugin.getLogger().warning("Couldn't load the leaderboard: " + e.getMessage());
+                return topCache;
+            }
+        }).thenAccept(list -> {
+            topCache = list;
+            topAt = System.currentTimeMillis();
+            showTop(sender, list);
+        });
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private void showTop(CommandSender sender, List<ProfileRepository.TopEntry> list) {
+        if (list.stream().noneMatch(e -> e.wins() > 0 || e.kills() > 0)) {
+            plugin.messages().send(sender, "stats.top-empty");
+            return;
+        }
+        plugin.messages().send(sender, "stats.top-header");
+        for (int i = 0; i < list.size(); i++) {
+            var e = list.get(i);
+            plugin.messages().send(sender, "stats.top-line",
+                    Placeholder.unparsed("place", String.valueOf(i + 1)),
+                    Placeholder.component("head", Component.object(ObjectContents.playerHead(e.uuid()))),
+                    Placeholder.unparsed("player", e.name()),
+                    Placeholder.unparsed("wins", String.valueOf(e.wins())),
+                    Placeholder.unparsed("kills", String.valueOf(e.kills())));
+        }
     }
 
     private int join(CommandContext<CommandSourceStack> ctx) {
