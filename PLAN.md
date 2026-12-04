@@ -1,7 +1,7 @@
 # Radahn Festival — Plan
 
 > Author: **Macronis**
-> Platform: Folia (Paper API), Java 25
+> Platform: Minecraft 26.1.2, Folia / Canvas, Java 25
 > Format: 20-player free-for-all, last one standing wins
 
 ---
@@ -10,8 +10,8 @@
 
 1. **Call** — an admin runs `/radahn start`. A multi-line announcement goes out in chat:
    the Festival of Radahn has begun, buy a key, join. It carries a clickable **[ JOIN ]** button.
-2. **Queue** — players click join (or `/radahn join`). Joining costs **1 key**. A queue timer runs
-   (default 60s). First 20 players get a slot; when 20 are in, the timer cuts short to 10s.
+2. **Queue** — players click join (or `/radahn join`). Joining costs **1 key**. Matchmaking runs
+   for **5 minutes**. First 20 players get a slot; when 20 are in, the timer cuts short to 10s.
    If fewer than the minimum (default 2) join, the festival is cancelled and keys are refunded.
 3. **The Pull** — each queued player is lifted into the sky smoothly (levitation + soft velocity, ~2s),
    then teleported into the arena with blindness, landing on one of the 20 marked entry points (random, no duplicates).
@@ -27,25 +27,30 @@
    - their **armor goes to the killer** (straight into inventory, overflow drops at the killer's feet),
    - a **death cinematic** plays at their body: a great sword falls from the sky into them,
      blood bursts out, and soul-fire flames rise ("bleeding in hell"),
-   - they are moved to the **spectator stand**.
+   - they are moved to a **spectator seat**.
+   - **Leaving counts as death** (`/leave` or disconnect): chains burst from the ground, grab the body
+     and rip it down into the earth. For a disconnect the animation plays on a Mannequin wearing their skin.
 9. **Last one standing** — the winner gets **1 minute** (boss bar countdown) to loot what they want.
-10. **Results** — the festival ends, the winner gets **10,000,000** money, everyone in the arena is sent
-    home, and chat shows the **top 3** with **player heads** next to their names.
+10. **Results** — the festival ends, the winner's reward commands run (default 10,000,000 money),
+    everyone goes back **exactly where they were before**. Winners keep their items; losers lose theirs, and chat shows the **top 3** with **player heads** next to their names.
 11. **Regeneration** — the arena is rebuilt from its clean template so the next festival starts fresh.
 
 ---
 
 ## 2. Rules & protection
 
-**Spectators** (anyone watching, plus eliminated fighters)
-- `/radahn watch` teleports them to the spectator stand overlooking the arena.
-- Cannot drop items, pick up items, break/place blocks, open containers, or hit anyone inside the arena.
-- Cannot enter the fighting area.
+**Spectators** (anyone watching, plus eliminated fighters) — not spectator mode
+- `/radahn watch` seats them on one of the seats the admin marked, overlooking the arena.
+- Their inventory is stored safely and they get **only a spyglass**; it all comes back when they leave.
+- Fully peaceful: no damage, no hunger drain, no PvP, no dropping/picking up/building.
+- All commands locked except **`/leave`**, which sends them back where they were.
 
 **Fighters**
-- Cannot leave the arena bounds (pushed back in).
+- **NoLeaveZone**: an admin-set zone fighters can't leave. Walking, pearling or chorusing out of it
+  bounces them back in.
+- Fight with their own gear; return to their old spot afterwards (losers without their items).
 - Commands blocked during a match (whitelist in config).
-- **Disconnect = eliminated.** Their armor drops where they stood.
+- **Disconnect = eliminated** (chain rip-off animation). Their armor drops where they stood.
 - No ender pearls/chorus outside the bounds, no elytra (configurable).
 
 **Placement** — 1st is the winner, 2nd is the last one eliminated, 3rd the one before. Kills shown beside each.
@@ -65,9 +70,10 @@
 ## 4. Arena system
 
 **Setup (admin)**
-- `/radahn arena create <name>` → select the region with the Radahn wand (two corners).
+- `/radahn arena create <name>` → set the full arena zone from two corners (Radahn wand or `pos1`/`pos2`).
+- `/radahn arena noleave <name>` → set the NoLeaveZone from two corners.
 - `/radahn arena addspawn <name>` × 20 — marks entry points where you stand.
-- `/radahn arena setspectate <name>` — spectator stand location.
+- `/radahn arena addseat <name>` — marks spectator seats (spectators sit on them).
 - `/radahn arena snapshot <name>` — saves the clean template of the arena.
 
 **Regeneration**
@@ -82,7 +88,16 @@
 
 ---
 
-## 5. Commands & permissions
+## 5. Menu, commands & permissions
+
+**`/radahn` opens the Festival menu** — every player option in one GUI:
+Join / Leave queue · Watch · My keys · Buy keys · My stats · Top players · How it works.
+Admin commands stay as commands only.
+
+**Ban ritual** — `/radahn ban <player> [reason]`: the player is lifted a little into the air,
+enchanting-table runes circle around them, **5 sonic booms** fire into them, then they're thrown out of the
+arena back to where they came from and can't join festivals until `/radahn unban`.
+
 
 | Command | Permission |
 |---|---|
@@ -93,6 +108,8 @@
 | `/radahn start [arena]` / `stop` | `radahn.admin` |
 | `/radahn arena …` | `radahn.admin` |
 | `/radahn key …` | `radahn.admin` |
+| `/radahn ban` / `unban <player>` | `radahn.admin` |
+| `/leave` (inside the festival) | everyone |
 | `/radahn reload` | `radahn.admin` |
 
 ---
@@ -113,7 +130,8 @@
 - **Arena snapshots** stored compressed (block palette + indices) and loaded off-thread.
 - **Storage:** SQLite by default, MySQL/MariaDB optional (HikariCP). Player data cached while online,
   written back async.
-- **Economy:** Vault / VaultUnlocked (Folia-compatible). Prize and key price in config.
+- **Rewards are commands** in config (`{player}` placeholder), so any economy works.
+  Default winner reward: `eco give {player} 10000000`. Buying keys uses Vault if present.
 - **Messages:** all text in `messages.yml` with MiniMessage (colours, gradients, click buttons, `<head>` sprites for the top 3).
 - **Optional:** PlaceholderAPI expansion (`%radahn_keys%`, `%radahn_wins%`, `%radahn_kills%`, …).
 
@@ -127,13 +145,13 @@ Each layer is its own set of small commits and compiles on its own.
 |---|---|---|
 | 0 | **Skeleton** | Gradle (Kotlin DSL), Java 25 toolchain, `paper-plugin.yml` with `folia-supported`, main class, config & messages loading, scheduler helpers |
 | 1 | **Data & keys** | Database, player profiles, keys, first free key, buy key, Vault hook |
-| 2 | **Arena setup & protection** | Wand selection, 20 spawns, spectator stand, arena file, spectator/fighter protection |
+| 2 | **Arena setup & protection** | Arena zone + NoLeaveZone from corners, 20 spawns, seats, seated spyglass spectators, peaceful rules, `/leave`, return-to-origin |
 | 3 | **Arena regeneration** | Snapshot, chunk-budgeted restore, entity cleanup, rotation, RESETTING lock |
 | 4 | **Festival core** | State machine, admin start, announcement + join button, queue, refunds, stop |
 | 5 | **Cinematics** | Sky pull, blindness, signing title animation, display-entity chains, countdown, blast release |
-| 6 | **Combat & death** | Elimination, armor to killer, sword-and-blood death cinematic, spectator move, disconnects, bounds |
+| 6 | **Combat & death** | Elimination, armor to killer, sword-and-blood cinematic, chain rip-off for leavers, NoLeaveZone bounce, ban ritual |
 | 7 | **Victory** | Loot minute boss bar, prize payout, top 3 with heads, stats |
-| 8 | **Polish** | PlaceholderAPI, `/radahn stats`/`top`, reload, README, performance pass |
+| 8 | **Menu & polish** | Festival GUI, stats/top, PlaceholderAPI, reload, README, performance pass |
 
 ---
 
@@ -143,9 +161,9 @@ Each layer is its own set of small commits and compiles on its own.
 |---|---|
 | Max players | 20 |
 | Min players to start | 2 |
-| Queue time | 60s |
+| Matchmaking time | 5 min |
 | Countdown | 10s |
 | Winner loot time | 60s |
-| Winner prize | 10,000,000 |
+| Winner reward | `eco give {player} 10000000` |
 | Free keys on first join | 1 |
 | Key price | 250,000 |
