@@ -4,7 +4,7 @@ Author: Macronis. Folia/Canvas 26.1.2, Java 25. Package `dev.macronis.radahn`.
 Build: `./gradlew build` (JDK 25) -> `build/libs/RadahnFestival-0.1.0.jar`.
 
 ## Where it stands
-Layers 0-7 of PLAN.md are done and compile. **Nothing has been tested on a live server yet.**
+All layers (0-8) of PLAN.md are done and compile. **Nothing has been tested on a live server yet.**
 
 | Layer | State |
 |---|---|
@@ -16,7 +16,7 @@ Layers 0-7 of PLAN.md are done and compile. **Nothing has been tested on a live 
 | 5 Cinematics (sky pull, signing title, chains, blast) | done |
 | 6 Combat & death (armor to killer, sword death, chain rip-off, ban ritual) | done |
 | 7 Victory (loot boss bar, VICTORY title, results with player heads, /radahn stats, /radahn top) | done |
-| 8 Menu & polish | **todo** |
+| 8 Menu (/radahn GUI), PlaceholderAPI, README | done |
 
 ## Admin setup, in order
 1. `/radahn wand`, left/right click corners -> `/radahn arena create <name>` then `setzone`.
@@ -37,9 +37,9 @@ Layers 0-7 of PLAN.md are done and compile. **Nothing has been tested on a live 
 - `regen/` - snapshots in `snapshots/<arena>.snap`, restore only changed blocks.
 - `session/` - stash files in `stash/` bring people home after crashes or relogs.
 
-## Layer 8 (next)
-- `/radahn` GUI: join/leave queue, watch, keys, buy keys, stats, top, how it works.
-- PlaceholderAPI expansion, README, performance pass, in-game testing.
+## What's left
+- Test on a real server: setup, a 2-player festival, crash mid-fight, regen speed.
+- Fix whatever testing turns up (cinematic timings, chain angles, sword rotation).
 
 ## Open questions for the owner
 - Economy plugin: Vault assumed, not confirmed.
