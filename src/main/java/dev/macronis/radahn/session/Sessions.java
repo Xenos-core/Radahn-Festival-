@@ -1,7 +1,6 @@
 package dev.macronis.radahn.session;
 
 import dev.macronis.radahn.arena.Arena;
-import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 
 import java.util.Collection;
@@ -20,8 +19,6 @@ public final class Sessions {
         private final Arena arena;
         private volatile Role role;
         private volatile PlayerStash stash;
-        private volatile Entity seat;
-        private volatile int seatIndex = -1;
         /** Set while we move them ourselves, so our own listeners don't fight us. */
         private volatile boolean releasing;
 
@@ -36,13 +33,10 @@ public final class Sessions {
         public Arena arena() { return arena; }
         public Role role() { return role; }
         public PlayerStash stash() { return stash; }
-        public Entity seat() { return seat; }
-        public int seatIndex() { return seatIndex; }
         public boolean releasing() { return releasing; }
 
         public void role(Role role) { this.role = role; }
         public void stash(PlayerStash stash) { this.stash = stash; }
-        public void seat(Entity seat, int index) { this.seat = seat; this.seatIndex = index; }
         public void releasing(boolean releasing) { this.releasing = releasing; }
     }
 

@@ -5,6 +5,8 @@ import dev.macronis.radahn.arena.Cuboid;
 import dev.macronis.radahn.session.Role;
 import dev.macronis.radahn.session.Sessions;
 import io.papermc.paper.event.player.PlayerPickItemEvent;
+import org.bukkit.Location;
+import org.bukkit.Sound;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
 import org.bukkit.entity.Projectile;
@@ -18,7 +20,6 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityDamageEvent;
-import org.bukkit.event.entity.EntityDismountEvent;
 import org.bukkit.event.entity.EntityPickupItemEvent;
 import org.bukkit.event.entity.EntityTargetEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
@@ -32,6 +33,8 @@ import org.bukkit.event.player.PlayerInteractEvent;
 import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerSwapHandItemsEvent;
+import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.util.Vector;
 
 import java.util.Locale;
 
@@ -150,14 +153,7 @@ public final class SpectatorListener implements Listener {
 
     // --- stay seated, stay quiet ------------------------------------------
 
-    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
-    public void onDismount(EntityDismountEvent event) {
-        if (!(event.getEntity() instanceof Player p)) return;
-        Sessions.Entry entry = sessions.get(p);
-        if (entry != null && entry.role() == Role.SPECTATOR && !entry.releasing()) {
-            event.setCancelled(true);
-        }
-    }
+    // --- the stands are a cage ----------------------------------------------
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onMove(PlayerMoveEvent event) {
@@ -165,13 +161,35 @@ public final class SpectatorListener implements Listener {
         Sessions.Entry entry = sessions.get(event.getPlayer());
         if (entry == null || entry.role() != Role.SPECTATOR || entry.releasing()) return;
 
-        // seatless spectators (stands overflowed) can walk the stands, not the fighting pit
-        Cuboid pit = entry.arena().noLeave();
-        Cuboid zone = entry.arena().zone();
-        boolean intoPit = pit != null && pit.contains(event.getTo());
-        boolean outOfStands = zone != null && !zone.contains(event.getTo());
-        if (intoPit || outOfStands) {
+        Cuboid stands = entry.arena().stands();
+        if (stands == null || stands.contains(event.getTo())) return;
+
+        Player p = event.getPlayer();
+        if (stands.contains(event.getFrom())) {
+            // walked into the edge: hold them on their side and nudge them back in
             event.setTo(event.getFrom());
+            Vector in = stands.center().subtract(event.getFrom().toVector()).setY(0);
+            if (in.lengthSquared() > 0.01) p.setVelocity(in.normalize().multiply(0.35).setY(0.15));
+            p.playSound(p, Sound.BLOCK_AMETHYST_BLOCK_HIT, 0.5f, 0.6f);
+        } else {
+            // outside and not coming from inside (fell, got pushed, lag) - put them back properly
+            Location back = plugin.spectators().randomSpawn(entry.arena());
+            if (back != null) {
+                entry.releasing(true);
+                p.teleportAsync(back, PlayerTeleportEvent.TeleportCause.PLUGIN)
+                        .thenAccept(ok -> entry.releasing(false));
+            }
+        }
+    }
+
+    @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
+    public void onTeleport(PlayerTeleportEvent event) {
+        Sessions.Entry entry = sessions.get(event.getPlayer());
+        if (entry == null || entry.role() != Role.SPECTATOR || entry.releasing()) return;
+        Cuboid stands = entry.arena().stands();
+        if (stands != null && !stands.contains(event.getTo())) {
+            // /tpa, /home, /spawn from other plugins - nope, /leave is the way out
+            event.setCancelled(true);
         }
     }
 
