@@ -20,8 +20,12 @@ public record FestivalConfig(
         Spectators spectators,
         int blocksPerTick,
         int regenParallelChunks,
-        Storage storage
+        Storage storage,
+        Cinematics cinematics
 ) {
+
+    public record Cinematics(int liftTicks, int chains) {}
+
 
     public enum ArenaPick { ROTATION, RANDOM }
 
@@ -100,7 +104,9 @@ public record FestivalConfig(
 
         return new FestivalConfig(festival, keys, rewards, fighters, spectators,
                 Math.max(100, c.getInt("regeneration.blocks-per-tick", 4000)),
-                clamp(c.getInt("regeneration.parallel-chunks", 6), 1, 64), storage);
+                clamp(c.getInt("regeneration.parallel-chunks", 6), 1, 64), storage,
+                new Cinematics(clamp(c.getInt("cinematics.lift-ticks", 40), 10, 200),
+                        clamp(c.getInt("cinematics.chains", 4), 2, 8)));
     }
 
     private static Set<String> commandSet(List<String> raw) {

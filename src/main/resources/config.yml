@@ -44,6 +44,12 @@ spectators:
   allowed-commands:
     - leave
 
+cinematics:
+  # how long the sky pull lifts people before they black out (20 ticks = 1s)
+  lift-ticks: 40
+  # chains holding each fighter before the blast
+  chains: 4
+
 regeneration:
   # how many blocks we restore per region tick, keep it low if your tps dips
   blocks-per-tick: 4000
