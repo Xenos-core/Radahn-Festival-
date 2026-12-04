@@ -16,7 +16,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 
 /**
- * "Collecting the sworn..." with every name being written in letter by letter,
+ * "Collecting the sworn" with every name being written in letter by letter,
  * in sign-up order. Runs on the global thread and only pushes titles.
  */
 public final class Signing {
@@ -44,7 +44,7 @@ public final class Signing {
                 if (outro[0]++ == 0) {
                     show(viewers.get(), plugin.messages().get("cinematic.signed-title"),
                             plugin.messages().get("cinematic.signed-subtitle",
-                                    Placeholder.unparsed("count", String.valueOf(names.size()))), Sound.ITEM_TOTEM_USE, 0.5f);
+                                    Placeholder.unparsed("count", String.valueOf(names.size()))), Sound.BLOCK_BEACON_POWER_SELECT, 0.8f);
                 }
                 if (outro[0] > 30) {
                     task.cancel();
@@ -69,7 +69,7 @@ public final class Signing {
                     Placeholder.unparsed("n", String.valueOf(name[0] + 1)),
                     Placeholder.unparsed("total", String.valueOf(names.size())));
             show(viewers.get(), plugin.messages().get("cinematic.signing-title"), sub,
-                    finished ? Sound.ITEM_BOOK_PAGE_TURN : Sound.BLOCK_NOTE_BLOCK_HAT, finished ? 1f : 0.25f);
+                    finished ? Sound.BLOCK_AMETHYST_BLOCK_CHIME : Sound.BLOCK_NOTE_BLOCK_HAT, finished ? 1f : 0.2f);
         });
     }
 

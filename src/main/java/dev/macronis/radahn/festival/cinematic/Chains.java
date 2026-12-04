@@ -1,14 +1,17 @@
 package dev.macronis.radahn.festival.cinematic;
 
 import dev.macronis.radahn.RadahnFestival;
+import dev.macronis.radahn.festival.cinematic.stage.Impact;
+import dev.macronis.radahn.festival.cinematic.stage.ShardBurst;
+import dev.macronis.radahn.festival.cinematic.stage.Stage;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
-import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Material;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.BlockDisplay;
+import org.bukkit.entity.Display;
 import org.bukkit.entity.Player;
 import org.bukkit.util.Vector;
 import org.joml.Matrix4f;
@@ -23,13 +26,11 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ThreadLocalRandom;
 
 /**
- * Chains out of the ground holding each fighter down until the blast.
- * Built from block displays spawned at the player's feet, so they always live
- * in the player's own region and need no extra scheduling to move.
+ * Bonds of light holding each fighter down until the blast. Glowing chain displays spawned
+ * at the player's feet, so they live in the player's own region the whole time.
  */
 public final class Chains {
 
-    static final Particle.DustOptions RED = new Particle.DustOptions(Color.fromRGB(0xB3120F), 0.9f);
     private static final float REACH = 1.7f;
     private static final Vector3f WAIST = new Vector3f(0, 1.05f, 0);
 
@@ -55,6 +56,7 @@ public final class Chains {
         feet.setYaw(0);
         feet.setPitch(0);
         World world = p.getWorld();
+        var pal = plugin.messages().palette();
 
         double base = ThreadLocalRandom.current().nextDouble(Math.PI * 2);
         List<Link> links = new ArrayList<>(count);
@@ -64,25 +66,38 @@ public final class Chains {
             Vector3f dir = new Vector3f(WAIST).sub(anchor);
             float length = dir.length();
             Quaternionf rot = new Quaternionf().rotationTo(new Vector3f(0, 1, 0), dir.normalize());
+            double t = i / (double) Math.max(1, count - 1);
+            float pitch = 0.7f + 0.1f * i;
 
             BlockDisplay d = world.spawn(feet, BlockDisplay.class, e -> {
+                plugin.stages().own(e);
                 e.setBlock(Material.IRON_CHAIN.createBlockData());
-                e.setPersistent(false);
-                e.setTransformationMatrix(matrix(anchor, rot, length));
+                e.setGlowing(true);
+                e.setGlowColorOverride(pal.along(t));
+                e.setBrightness(new Display.Brightness(15, 15));
+                e.setTransformationMatrix(matrix(anchor, rot, 0.01f));
             });
             links.add(new Link(d, anchor, rot, length));
+            // grow out of the ground, one after another
+            plugin.tasks().entityLater(d, 1 + i * 2L, () -> {
+                d.setInterpolationDelay(0);
+                d.setInterpolationDuration(6);
+                d.setTransformationMatrix(matrix(anchor, rot, length));
+                world.playSound(feet, Sound.BLOCK_CHAIN_PLACE, 0.9f, pitch);
+            });
         }
 
-        world.playSound(feet, Sound.BLOCK_CHAIN_PLACE, 1.2f, 0.6f);
         world.playSound(feet, Sound.BLOCK_CHAIN_FALL, 1f, 0.5f);
+        world.playSound(feet, Sound.BLOCK_BEACON_POWER_SELECT, 0.6f, 1.4f);
+        world.spawnParticle(Particle.END_ROD, feet.clone().add(0, 0.2, 0), 16, REACH * 0.6, 0.05, REACH * 0.6, 0.02);
 
-        // faint red shimmer creeping up the links
-        ScheduledTask shimmer = plugin.tasks().entityTimer(p, 5, 5, t -> {
-            double phase = (System.currentTimeMillis() % 1000) / 1000.0;
+        // light creeping up the links
+        ScheduledTask shimmer = plugin.tasks().entityTimer(p, 5, 4, t -> {
+            double phase = (System.currentTimeMillis() % 1200) / 1200.0;
             for (Link l : links) {
                 Vector3f point = new Vector3f(WAIST).sub(l.anchor).mul((float) phase).add(l.anchor);
-                world.spawnParticle(Particle.DUST, feet.getX() + point.x, feet.getY() + point.y, feet.getZ() + point.z,
-                        1, 0.05, 0.05, 0.05, 0, RED);
+                world.spawnParticle(Particle.DUST_COLOR_TRANSITION, feet.getX() + point.x, feet.getY() + point.y, feet.getZ() + point.z,
+                        1, 0.04, 0.04, 0.04, 0, pal.fade(0.9f));
             }
         });
         bound.put(p.getUniqueId(), new Bound(links, shimmer));
@@ -101,38 +116,45 @@ public final class Chains {
         for (Link l : b.links) {
             BlockDisplay d = l.display;
             if (!blast) {
-                plugin.tasks().entity(d, d::remove);
+                plugin.stages().remove(d);
                 continue;
             }
-            Vector3f out = new Vector3f(l.anchor).normalize().mul(3.5f).add(0, 1.2f + rnd.nextFloat(), 0);
-            Quaternionf spin = new Quaternionf(l.rot).rotateLocalX(rnd.nextFloat() * 2.5f).rotateLocalZ(rnd.nextFloat() * 2.5f);
-            Matrix4f flung = matrix(out, spin, l.length * 0.5f);
+            Vector3f out = new Vector3f(l.anchor).normalize().mul(3.8f).add(0, 1.4f + rnd.nextFloat(), 0);
+            Quaternionf spin = new Quaternionf(l.rot).rotateLocalX(rnd.nextFloat() * 3f).rotateLocalZ(rnd.nextFloat() * 3f);
+            Matrix4f flung = matrix(out, spin, l.length * 0.4f);
             plugin.tasks().entity(d, () -> {
                 d.setInterpolationDelay(0);
-                d.setInterpolationDuration(10);
+                d.setInterpolationDuration(12);
                 d.setTransformationMatrix(flung);
-                plugin.tasks().entityLater(d, 12, d::remove);
+                plugin.tasks().entityLater(d, 14, () -> plugin.stages().remove(d));
             });
         }
     }
 
-    /** The blast itself, on the player's thread. Chains go first, then the shockwave. */
+    /** The blast, on the player's thread. Chains go first, then the light. */
     public void blast(Player p) {
         release(p.getUniqueId(), true);
         Location at = p.getLocation();
-        World w = p.getWorld();
-        w.spawnParticle(Particle.EXPLOSION_EMITTER, at, 1);
-        w.spawnParticle(Particle.DUST, at.clone().add(0, 1, 0), 40, 1.2, 0.6, 1.2, 0, RED);
-        w.spawnParticle(Particle.CRIT, at.clone().add(0, 1, 0), 30, 0.6, 0.6, 0.6, 0.6);
-        w.playSound(at, Sound.BLOCK_CHAIN_BREAK, 1.5f, 0.5f);
+        Stage stage = plugin.stages().at(at, 60);
+        stage.at(1, () -> {
+            var pal = stage.palette();
+            stage.world().spawnParticle(Particle.FLASH, stage.anchor().add(0, 1, 0), 1, 0, 0, 0, 0, pal.bukkit(pal.primary()));
+            stage.world().spawnParticle(Particle.END_ROD, stage.anchor().add(0, 1, 0), 30, 0.3, 0.5, 0.3, 0.2);
+            stage.world().playSound(stage.anchor(), Sound.BLOCK_CHAIN_BREAK, 1.5f, 0.5f);
+            stage.world().playSound(stage.anchor(), Sound.BLOCK_AMETHYST_BLOCK_BREAK, 1.2f, 0.6f);
+            Impact.shockwave(stage, 3, 3.6, 2);
+            ShardBurst.launch(stage, 4, 0.25, 28);
+        });
+        stage.start();
         p.setVelocity(new Vector(0, 0.35, 0));
+        p.playHurtAnimation(ThreadLocalRandom.current().nextFloat() * 360f);
     }
 
     public void clear() {
         for (UUID id : List.copyOf(bound.keySet())) release(id, false);
     }
 
-    // chain block model runs along Y through the middle of the block, so centre it first
+    // the chain model runs along Y through the middle of the block, so centre it first
     static Matrix4f matrix(Vector3f at, Quaternionf rot, float length) {
         return new Matrix4f()
                 .translate(at)

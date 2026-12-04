@@ -239,7 +239,7 @@ public final class FighterListener implements Listener {
 
         Player killer = victim.getKiller();
         if (killer != null && fighter(killer) != null && !killer.equals(victim)) giveArmor(event, victim, killer);
-        festivals.deaths().sword(victim.getLocation());
+        festivals.deaths().starfall(victim);
         festivals.eliminate(victim.getUniqueId(), killer == null ? null : killer.getUniqueId(),
                 FestivalService.Cause.KILLED);
     }
