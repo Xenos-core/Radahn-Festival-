@@ -18,3 +18,25 @@ dependencies:
       load: BEFORE
       required: false
       join-classpath: true
+
+permissions:
+  radahn.play:
+    description: Join festivals
+    default: true
+  radahn.watch:
+    description: Watch festivals from the stands
+    default: true
+  radahn.keys:
+    description: See and buy festival keys
+    default: true
+  radahn.stats:
+    description: See festival stats and top players
+    default: true
+  radahn.admin:
+    description: Run festivals, set up arenas, manage keys and bans
+    default: op
+    children:
+      radahn.play: true
+      radahn.watch: true
+      radahn.keys: true
+      radahn.stats: true
