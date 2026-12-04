@@ -76,6 +76,14 @@ public final class Messages {
                 raw.stream().map(line -> MM.deserialize(line, resolver)).toList());
     }
 
+    /** Every line of a message on its own, for item lore. */
+    public List<Component> lines(String key, TagResolver... placeholders) {
+        List<String> raw = lines.get(key);
+        if (raw == null) return List.of(Component.text(key));
+        TagResolver resolver = resolver(placeholders);
+        return raw.stream().map(line -> MM.deserialize(line, resolver)).toList();
+    }
+
     public void send(Audience to, String key, TagResolver... placeholders) {
         List<String> raw = lines.get(key);
         if (raw == null) {
