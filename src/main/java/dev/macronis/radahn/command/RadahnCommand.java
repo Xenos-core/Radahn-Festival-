@@ -10,6 +10,7 @@ import com.mojang.brigadier.tree.LiteralCommandNode;
 import dev.macronis.radahn.RadahnFestival;
 import dev.macronis.radahn.arena.Arena;
 import dev.macronis.radahn.keys.KeyService;
+import dev.macronis.radahn.session.Role;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
@@ -59,6 +60,18 @@ public final class RadahnCommand {
                                 .suggests(arenaCommands.arenaNames())
                                 .executes(ctx -> watch(ctx, StringArgumentType.getString(ctx, "arena")))))
                 .then(literal("leave").executes(this::leave))
+                .then(literal("join")
+                        .requires(perm("radahn.play"))
+                        .executes(this::join))
+                .then(literal("start")
+                        .requires(perm(ADMIN))
+                        .executes(ctx -> start(ctx, null))
+                        .then(argument("arena", StringArgumentType.word())
+                                .suggests(arenaCommands.arenaNames())
+                                .executes(ctx -> start(ctx, StringArgumentType.getString(ctx, "arena")))))
+                .then(literal("stop")
+                        .requires(perm(ADMIN))
+                        .executes(this::stop))
                 .then(literal("reload")
                         .requires(perm(ADMIN))
                         .executes(this::reload));
@@ -108,12 +121,57 @@ public final class RadahnCommand {
     private int leave(CommandContext<CommandSourceStack> ctx) {
         Player player = player(ctx);
         if (player == null) return 0;
+
+        if (plugin.festivals().leaveQueue(player.getUniqueId())) {
+            plugin.messages().send(player, "festival.left-queue");
+            return Command.SINGLE_SUCCESS;
+        }
         var entry = plugin.sessions().get(player);
         if (entry == null) {
             plugin.messages().send(player, "watch.not-in");
             return 0;
         }
-        plugin.tasks().entity(player, () -> plugin.spectators().leave(player));
+        plugin.tasks().entity(player, () -> {
+            if (entry.role() == Role.FIGHTER) plugin.festivals().forfeit(player);
+            else plugin.spectators().leave(player);
+        });
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int join(CommandContext<CommandSourceStack> ctx) {
+        Player player = player(ctx);
+        if (player == null) return 0;
+        plugin.tasks().entity(player, () -> {
+            String key = switch (plugin.festivals().join(player)) {
+                case OK -> "festival.joined";
+                case NOT_OPEN -> "festival.not-open";
+                case ALREADY_IN -> "festival.already-in";
+                case FULL -> "festival.queue-full";
+                case NO_KEY -> "festival.no-key";
+                case BANNED -> "watch.banned";
+                case LOADING -> "keys.loading";
+            };
+            plugin.messages().send(player, key);
+        });
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int start(CommandContext<CommandSourceStack> ctx, String arena) {
+        var sender = ctx.getSource().getSender();
+        String key = switch (plugin.festivals().start(arena)) {
+            case OK -> "festival.admin-started";
+            case ALREADY_RUNNING -> "festival.already-running";
+            case NO_ARENA -> "festival.no-arena";
+            case ARENA_BUSY -> "festival.arena-busy";
+            case ARENA_UNPLAYABLE -> "festival.arena-unplayable";
+        };
+        plugin.messages().send(sender, key, Placeholder.unparsed("arena", arena == null ? "" : arena));
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int stop(CommandContext<CommandSourceStack> ctx) {
+        boolean stopped = plugin.festivals().stop();
+        plugin.messages().send(ctx.getSource().getSender(), stopped ? "festival.admin-stopped" : "festival.nothing-running");
         return Command.SINGLE_SUCCESS;
     }
 

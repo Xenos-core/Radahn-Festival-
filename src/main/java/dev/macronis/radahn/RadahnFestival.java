@@ -4,6 +4,8 @@ import dev.macronis.radahn.arena.ArenaManager;
 import dev.macronis.radahn.arena.setup.AdminOutline;
 import dev.macronis.radahn.arena.setup.SetupService;
 import dev.macronis.radahn.command.RadahnCommand;
+import dev.macronis.radahn.festival.FestivalService;
+import dev.macronis.radahn.festival.FighterListener;
 import dev.macronis.radahn.config.FestivalConfig;
 import dev.macronis.radahn.config.Messages;
 import dev.macronis.radahn.hook.VaultHook;
@@ -44,6 +46,7 @@ public final class RadahnFestival extends JavaPlugin {
     private Sessions sessions;
     private StashStore stashes;
     private SpectatorService spectators;
+    private FestivalService festivals;
 
     @Override
     public void onEnable() {
@@ -76,12 +79,14 @@ public final class RadahnFestival extends JavaPlugin {
         sessions = new Sessions();
         stashes = new StashStore(this);
         spectators = new SpectatorService(this, sessions);
+        festivals = new FestivalService(this, sessions);
 
         var pm = getServer().getPluginManager();
         pm.registerEvents(profiles, this);
         pm.registerEvents(setup, this);
         pm.registerEvents(outlines, this);
         pm.registerEvents(new SpectatorListener(this, sessions), this);
+        pm.registerEvents(new FighterListener(this, sessions, festivals), this);
         pm.registerEvents(new Recovery(this), this);
 
         RadahnCommand.register(this);
@@ -93,6 +98,9 @@ public final class RadahnFestival extends JavaPlugin {
     public void onDisable() {
         if (profiles != null) {
             profiles.flush();
+        }
+        if (festivals != null) {
+            festivals.shutdown();
         }
         if (arenas != null) {
             arenas.saveNow();
@@ -161,6 +169,10 @@ public final class RadahnFestival extends JavaPlugin {
 
     public SpectatorService spectators() {
         return spectators;
+    }
+
+    public FestivalService festivals() {
+        return festivals;
     }
 
     public static RadahnFestival get() {
