@@ -1,0 +1,134 @@
+package dev.macronis.radahn.arena;
+
+import dev.macronis.radahn.RadahnFestival;
+import org.bukkit.Location;
+import org.bukkit.configuration.ConfigurationSection;
+import org.bukkit.configuration.file.YamlConfiguration;
+
+import java.io.File;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.util.Collection;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.logging.Level;
+
+/**
+ * arenas.yml. Saving is debounced and done off-thread, setup commands can fire
+ * a bunch of edits in a row without hammering the disk.
+ */
+public final class ArenaManager {
+
+    private final RadahnFestival plugin;
+    private final File file;
+    private final Map<String, Arena> arenas = new ConcurrentHashMap<>();
+    private final AtomicBoolean saveQueued = new AtomicBoolean();
+
+    public ArenaManager(RadahnFestival plugin) {
+        this.plugin = plugin;
+        this.file = new File(plugin.getDataFolder(), "arenas.yml");
+    }
+
+    public Optional<Arena> get(String name) {
+        return Optional.ofNullable(arenas.get(name.toLowerCase(Locale.ROOT)));
+    }
+
+    public Collection<Arena> all() {
+        return arenas.values();
+    }
+
+    public Arena create(String name, Cuboid zone) {
+        var arena = new Arena(name.toLowerCase(Locale.ROOT));
+        arena.zone(zone);
+        arenas.put(arena.name(), arena);
+        save();
+        return arena;
+    }
+
+    public boolean delete(String name) {
+        boolean removed = arenas.remove(name.toLowerCase(Locale.ROOT)) != null;
+        if (removed) save();
+        return removed;
+    }
+
+    /** The arena whose zone a location falls in, if any. A handful of arenas at most, a loop is fine. */
+    public Arena at(Location loc) {
+        for (Arena a : arenas.values()) {
+            Cuboid z = a.zone();
+            if (z != null && z.contains(loc)) return a;
+        }
+        return null;
+    }
+
+    // --- io ----------------------------------------------------------------
+
+    public void load() {
+        arenas.clear();
+        if (!file.exists()) return;
+
+        var yaml = YamlConfiguration.loadConfiguration(file);
+        ConfigurationSection root = yaml.getConfigurationSection("arenas");
+        if (root == null) return;
+
+        for (String key : root.getKeys(false)) {
+            ConfigurationSection s = root.getConfigurationSection(key);
+            if (s == null) continue;
+            try {
+                String world = s.getString("world");
+                var arena = new Arena(key.toLowerCase(Locale.ROOT));
+                if (s.isString("zone")) arena.zone(Cuboid.parse(world, s.getString("zone")));
+                if (s.isString("no-leave")) arena.noLeave(Cuboid.parse(world, s.getString("no-leave")));
+                s.getStringList("spawns").forEach(raw -> arena.spawns().add(Spot.parse(world, raw)));
+                s.getStringList("seats").forEach(raw -> arena.seats().add(Spot.parse(world, raw)));
+                arenas.put(arena.name(), arena);
+            } catch (RuntimeException e) {
+                plugin.getLogger().log(Level.WARNING, "Skipping broken arena '" + key + "' in arenas.yml", e);
+            }
+        }
+        plugin.getLogger().info("Loaded " + arenas.size() + " arena(s).");
+    }
+
+    public void save() {
+        if (!saveQueued.compareAndSet(false, true)) return;
+        // half a second is plenty to batch a burst of addspawn commands
+        plugin.tasks().globalLater(10, () -> {
+            saveQueued.set(false);
+            String data = serialize();
+            plugin.tasks().io(() -> write(data));
+        });
+    }
+
+    /** Blocking write, used on shutdown. */
+    public void saveNow() {
+        write(serialize());
+    }
+
+    private String serialize() {
+        var yaml = new YamlConfiguration();
+        for (Arena a : arenas.values()) {
+            String path = "arenas." + a.name();
+            yaml.set(path + ".world", a.world());
+            if (a.zone() != null) yaml.set(path + ".zone", a.zone().serialize());
+            if (a.noLeave() != null) yaml.set(path + ".no-leave", a.noLeave().serialize());
+            yaml.set(path + ".spawns", a.spawns().stream().map(Spot::serialize).toList());
+            yaml.set(path + ".seats", a.seats().stream().map(Spot::serialize).toList());
+        }
+        return yaml.saveToString();
+    }
+
+    private synchronized void write(String data) {
+        try {
+            // write to a temp file first so a crash mid-save can't eat the arenas
+            File tmp = new File(file.getParentFile(), "arenas.yml.tmp");
+            Files.writeString(tmp.toPath(), data, StandardCharsets.UTF_8);
+            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        } catch (IOException e) {
+            plugin.getLogger().log(Level.SEVERE, "Couldn't save arenas.yml", e);
+        }
+    }
+}
