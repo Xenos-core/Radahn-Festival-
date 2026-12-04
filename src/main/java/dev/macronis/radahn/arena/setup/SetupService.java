@@ -43,7 +43,7 @@ public final class SetupService implements Listener {
     }
 
     public ItemStack wand() {
-        var item = new ItemStack(Material.BLAZE_ROD);
+        var item = new ItemStack(Material.BREEZE_ROD);
         item.editMeta(meta -> {
             meta.displayName(plugin.messages().get("wand.name"));
             meta.lore(List.of(plugin.messages().get("wand.lore")));
@@ -54,7 +54,7 @@ public final class SetupService implements Listener {
     }
 
     public boolean isWand(ItemStack item) {
-        return item != null && item.getType() == Material.BLAZE_ROD
+        return item != null && item.getType() == Material.BREEZE_ROD
                 && item.getPersistentDataContainer().has(wandKey);
     }
 

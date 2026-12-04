@@ -111,7 +111,7 @@ final class TestCommands {
         p.showTitle(Title.title(title, sub));
         p.playSound(p, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
 
-        BossBar bar = BossBar.bossBar(lootTitle(seconds), 1f, BossBar.Color.RED, BossBar.Overlay.NOTCHED_10);
+        BossBar bar = BossBar.bossBar(lootTitle(seconds), 1f, BossBar.Color.BLUE, BossBar.Overlay.NOTCHED_10);
         p.showBossBar(bar);
         int[] left = {seconds};
         plugin.tasks().entityTimer(p, 20, 20, task -> {

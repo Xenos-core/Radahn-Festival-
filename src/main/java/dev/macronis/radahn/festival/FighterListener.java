@@ -4,7 +4,6 @@ import dev.macronis.radahn.RadahnFestival;
 import dev.macronis.radahn.arena.Cuboid;
 import dev.macronis.radahn.session.Role;
 import dev.macronis.radahn.session.Sessions;
-import org.bukkit.Color;
 import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
@@ -110,8 +109,8 @@ public final class FighterListener implements Listener {
     private void bounce(Player p, Cuboid pit, Location from) {
         Vector in = pit.center().subtract(from.toVector()).setY(0);
         if (in.lengthSquared() > 0.01) p.setVelocity(in.normalize().multiply(0.6).setY(0.25));
-        p.getWorld().spawnParticle(Particle.DUST, from.clone().add(0, 1, 0), 12, 0.3, 0.6, 0.3, 0,
-                new Particle.DustOptions(Color.fromRGB(0xFF2A2A), 1.4f));
+        p.getWorld().spawnParticle(Particle.DUST_COLOR_TRANSITION, from.clone().add(0, 1, 0), 14, 0.3, 0.6, 0.3, 0,
+                plugin.messages().palette().fade(1.3f));
         p.playSound(p, Sound.BLOCK_RESPAWN_ANCHOR_DEPLETE, 0.6f, 1.4f);
     }
 

@@ -107,7 +107,10 @@ public final class FestivalService {
                 Placeholder.unparsed("arena", arena.name()),
                 Placeholder.unparsed("reward", plugin.settings().rewards().label()),
                 Placeholder.unparsed("time", clock(festival.secondsLeft()))));
-        everyone(p -> p.playSound(p, Sound.ENTITY_WITHER_SPAWN, 0.5f, 0.6f));
+        everyone(p -> {
+            p.playSound(p, Sound.BLOCK_BEACON_ACTIVATE, 0.8f, 0.7f);
+            p.playSound(p, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 1f, 0.6f);
+        });
 
         plugin.tasks().global(() -> clock = plugin.tasks().globalTimer(20, 20, t -> tick(festival)));
         return StartResult.OK;
@@ -176,10 +179,18 @@ public final class FestivalService {
             case COUNTDOWN -> tickCountdown(f);
             case FIGHTING -> {
                 if (f.alive().size() <= 1) beginLooting(f);
+                else fightBar(f);
             }
             case LOOTING -> tickLooting(f);
             default -> { }
         }
+    }
+
+    private void fightBar(Festival f) {
+        String alive = String.valueOf(f.alive().size());
+        fighters(f, p -> p.sendActionBar(plugin.messages().get("festival.action-alive",
+                Placeholder.unparsed("alive", alive),
+                Placeholder.unparsed("kills", String.valueOf(f.kills(p.getUniqueId()))))));
     }
 
     private void tickQueue(Festival f) {
@@ -299,6 +310,7 @@ public final class FestivalService {
             fighters(f, p -> {
                 p.showTitle(Title.title(title, sub, SNAPPY));
                 p.playSound(p, Sound.BLOCK_NOTE_BLOCK_BASEDRUM, 1f, pitch);
+                p.playSound(p, Sound.BLOCK_AMETHYST_BLOCK_HIT, 0.7f, pitch);
             });
             return;
         }
@@ -456,7 +468,7 @@ public final class FestivalService {
         }
         f.phase(Phase.LOOTING);
         f.secondsLeft(loot);
-        lootBar = BossBar.bossBar(lootTitle(loot), 1f, BossBar.Color.RED, BossBar.Overlay.NOTCHED_10);
+        lootBar = BossBar.bossBar(lootTitle(loot), 1f, BossBar.Color.BLUE, BossBar.Overlay.NOTCHED_10);
         arenaPlayers(f, p -> p.showBossBar(lootBar));
         Player champ = Bukkit.getPlayer(winner);
         if (champ != null) {
