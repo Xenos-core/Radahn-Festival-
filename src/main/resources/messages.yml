@@ -1,0 +1,23 @@
+# MiniMessage format - https://docs.advntr.dev/minimessage/format.html
+# any message can be a single line or a list of lines
+
+prefix: "<dark_gray>[<gradient:#8b0000:#ff7a18>Radahn</gradient><dark_gray>] <gray>"
+
+announce:
+  - ""
+  - "<gradient:#5a0000:#ff3b1f:#ffb347><bold>        ⚔ THE FESTIVAL OF RADAHN ⚔</bold></gradient>"
+  - ""
+  - "<gray>   The Starscourge awakens. The red sky burns."
+  - "<gray>   Twenty warriors will enter. <white>Only one walks out.</white>"
+  - ""
+  - "<gray>   Arena: <gold><arena></gold>   Reward: <gold>10,000,000</gold>"
+  - "<gray>   Bring a <yellow>Festival Key</yellow> and sign your name."
+  - ""
+  - "         <click:run_command:'/radahn join'><hover:show_text:'<gray>Costs 1 key'><gradient:#ff3b1f:#ffb347><bold>[ JOIN THE FESTIVAL ]</bold></gradient></hover></click>   <click:run_command:'/radahn watch'><hover:show_text:'<gray>Take a seat and a spyglass'><gray>[ WATCH ]</gray></hover></click>"
+  - ""
+  - "<dark_gray>   Matchmaking closes in <white><time></white>."
+  - ""
+
+reloaded: "<prefix>Config and messages reloaded."
+no-permission: "<prefix><red>You can't do that."
+players-only: "<prefix><red>Only players can do that."
