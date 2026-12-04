@@ -1,6 +1,7 @@
 package dev.macronis.radahn.arena;
 
 import dev.macronis.radahn.RadahnFestival;
+import dev.macronis.radahn.config.FestivalConfig;
 import org.bukkit.Location;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
@@ -11,11 +12,15 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.Collection;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.logging.Level;
 
 /**
@@ -28,6 +33,7 @@ public final class ArenaManager {
     private final File file;
     private final Map<String, Arena> arenas = new ConcurrentHashMap<>();
     private final AtomicBoolean saveQueued = new AtomicBoolean();
+    private final AtomicInteger rotation = new AtomicInteger();
 
     public ArenaManager(RadahnFestival plugin) {
         this.plugin = plugin;
@@ -65,6 +71,22 @@ public final class ArenaManager {
         return null;
     }
 
+    /**
+     * Next arena for a festival: ready, fully set up, not being reset.
+     * Rotation walks them in name order so every arena gets its turn.
+     */
+    public Arena pick(FestivalConfig.ArenaPick mode, int minPlayers) {
+        List<Arena> options = arenas.values().stream()
+                .filter(a -> a.status() == Arena.Status.READY && a.playable(minPlayers))
+                .sorted(Comparator.comparing(Arena::name))
+                .toList();
+        if (options.isEmpty()) return null;
+        if (mode == FestivalConfig.ArenaPick.RANDOM) {
+            return options.get(ThreadLocalRandom.current().nextInt(options.size()));
+        }
+        return options.get(Math.floorMod(rotation.getAndIncrement(), options.size()));
+    }
+
     // --- io ----------------------------------------------------------------
 
     public void load() {
@@ -84,6 +106,7 @@ public final class ArenaManager {
                 if (s.isString("zone")) arena.zone(Cuboid.parse(world, s.getString("zone")));
                 if (s.isString("no-leave")) arena.noLeave(Cuboid.parse(world, s.getString("no-leave")));
                 if (s.isString("stands")) arena.stands(Cuboid.parse(world, s.getString("stands")));
+                arena.dirty(s.getBoolean("dirty"));
                 s.getStringList("spawns").forEach(raw -> arena.spawns().add(Spot.parse(world, raw)));
                 s.getStringList("stand-spawns").forEach(raw -> arena.standSpawns().add(Spot.parse(world, raw)));
                 arenas.put(arena.name(), arena);
@@ -117,6 +140,7 @@ public final class ArenaManager {
             if (a.zone() != null) yaml.set(path + ".zone", a.zone().serialize());
             if (a.noLeave() != null) yaml.set(path + ".no-leave", a.noLeave().serialize());
             if (a.stands() != null) yaml.set(path + ".stands", a.stands().serialize());
+            if (a.dirty()) yaml.set(path + ".dirty", true);
             yaml.set(path + ".spawns", a.spawns().stream().map(Spot::serialize).toList());
             yaml.set(path + ".stand-spawns", a.standSpawns().stream().map(Spot::serialize).toList());
         }

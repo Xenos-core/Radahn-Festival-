@@ -19,6 +19,9 @@ public final class Arena {
     private final List<Spot> spawns = new CopyOnWriteArrayList<>();
     private final List<Spot> standSpawns = new CopyOnWriteArrayList<>();
     private volatile Status status = Status.READY;
+    private volatile boolean snapshotted;
+    // set while a fight is on, so a crash mid-festival still gets the arena cleaned on next boot
+    private volatile boolean dirty;
 
     public Arena(String name) {
         this.name = name;
@@ -31,11 +34,15 @@ public final class Arena {
     public Cuboid stands() { return stands; }
     public List<Spot> standSpawns() { return standSpawns; }
     public Status status() { return status; }
+    public boolean snapshotted() { return snapshotted; }
+    public boolean dirty() { return dirty; }
 
     public void zone(Cuboid zone) { this.zone = zone; }
     public void noLeave(Cuboid noLeave) { this.noLeave = noLeave; }
     public void stands(Cuboid stands) { this.stands = stands; }
     public void status(Status status) { this.status = status; }
+    public void snapshotted(boolean snapshotted) { this.snapshotted = snapshotted; }
+    public void dirty(boolean dirty) { this.dirty = dirty; }
 
     public String world() {
         return zone == null ? null : zone.world();
@@ -51,6 +58,7 @@ public final class Arena {
         if (stands == null) out.add("no spectator stands");
         if (stands != null && noLeave != null && stands.intersects(noLeave)) out.add("stands overlap the NoLeaveZone");
         if (standSpawns.isEmpty()) out.add("no spectator spawn points");
+        if (!snapshotted) out.add("no clean snapshot yet (/radahn arena snapshot " + name + ")");
         return out;
     }
 
