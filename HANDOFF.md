@@ -45,3 +45,4 @@ All layers (0-8) of PLAN.md are done and compile. **Nothing has been tested on a
 - Economy plugin: Vault assumed, not confirmed.
 - Key price 250,000 and winner reward `eco give {player} 10000000` are placeholders in config.yml.
 - Known limit: snapshots don't keep chest contents or sign text.
+- Test: /radahn test skypull|signing|chains|sword|rip|ban|victory|all (admin, self, mannequin for sword).

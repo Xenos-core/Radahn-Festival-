@@ -102,6 +102,7 @@ public final class RadahnCommand {
                         .requires(perm(ADMIN))
                         .executes(this::reload));
         arenaCommands.attach(root);
+        new TestCommands(plugin).attach(root);
         return root.build();
     }
 

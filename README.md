@@ -40,6 +40,11 @@ Canvas or Folia 26.1.2, Java 25. Optional: Vault plus an economy plugin, Placeho
 | `/radahn stats [player]`, `top` | `radahn.stats` |
 | `/radahn start [arena]`, `stop`, `ban`, `unban`, `key`, `arena ...`, `wand`, `admin`, `reload` | `radahn.admin` |
 
+## Testing effects
+Admins can play every effect on themselves, no festival needed:
+`/radahn test skypull|signing|chains|sword|rip|ban|victory|all`
+`sword` spawns a mannequin with your skin to drop the sword on. `ban` plays the ritual without banning. `all` runs them one after another.
+
 ## Placeholders
 `%radahn_keys%` `%radahn_wins%` `%radahn_kills%` `%radahn_deaths%` `%radahn_played%`
 `%radahn_phase%` `%radahn_arena%` `%radahn_players%` `%radahn_time%`
