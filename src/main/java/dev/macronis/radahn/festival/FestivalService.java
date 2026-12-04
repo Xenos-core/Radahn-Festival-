@@ -8,6 +8,7 @@ import dev.macronis.radahn.festival.cinematic.Chains;
 import dev.macronis.radahn.festival.cinematic.Deaths;
 import dev.macronis.radahn.festival.cinematic.Signing;
 import dev.macronis.radahn.festival.cinematic.SkyPull;
+import dev.macronis.radahn.festival.cinematic.Victory;
 import dev.macronis.radahn.session.PlayerStash;
 import dev.macronis.radahn.session.Role;
 import dev.macronis.radahn.session.Sessions;
@@ -57,6 +58,7 @@ public final class FestivalService {
     private final Chains chains;
     private final Deaths deaths;
     private final BanRitual ritual;
+    private final Victory victory;
     private volatile Festival current;
     private ScheduledTask clock;
     private ScheduledTask signingTask;
@@ -70,6 +72,7 @@ public final class FestivalService {
         this.chains = new Chains(plugin);
         this.deaths = new Deaths(plugin);
         this.ritual = new BanRitual(plugin);
+        this.victory = new Victory(plugin);
     }
 
     public Festival current() {
@@ -351,6 +354,10 @@ public final class FestivalService {
         return ritual;
     }
 
+    public Victory victory() {
+        return victory;
+    }
+
     /**
      * Takes someone out of the fight. Safe from any thread; the win check happens
      * on the next clock tick.
@@ -476,7 +483,7 @@ public final class FestivalService {
             Component sub = plugin.messages().get("festival.victory-subtitle", Placeholder.unparsed("time", clock(loot)));
             plugin.tasks().entity(champ, () -> {
                 champ.showTitle(Title.title(title, sub));
-                champ.playSound(champ, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
+                victory.play(champ);
             });
         }
         broadcastArena(f, "festival.last-standing", Placeholder.unparsed("player", f.name(winner)),
@@ -574,6 +581,11 @@ public final class FestivalService {
         if (entry == null || entry.stash() == null) return;
         entry.releasing(true);
         if (p.isDead()) return; // respawn will route them, stash file stays for safety
+        for (var rider : p.getPassengers()) {
+            if (!plugin.stages().owns(rider)) continue;
+            p.removePassenger(rider);
+            plugin.stages().remove(rider);
+        }
         for (PotionEffect e : p.getActivePotionEffects()) p.removePotionEffect(e.getType());
         entry.stash().apply(p);
         p.teleportAsync(entry.stash().origin(), PlayerTeleportEvent.TeleportCause.PLUGIN).thenAccept(ok -> {

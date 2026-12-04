@@ -1,23 +1,19 @@
 package dev.macronis.radahn.command;
 
-import com.destroystokyo.paper.profile.PlayerProfile;
 import com.mojang.brigadier.Command;
 import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import com.mojang.brigadier.context.CommandContext;
 import dev.macronis.radahn.RadahnFestival;
 import dev.macronis.radahn.festival.FestivalService;
+import dev.macronis.radahn.festival.cinematic.stage.Replica;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
-import io.papermc.paper.datacomponent.item.ResolvableProfile;
 import net.kyori.adventure.bossbar.BossBar;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.title.Title;
 import org.bukkit.Location;
 import org.bukkit.Sound;
-import org.bukkit.entity.Mannequin;
 import org.bukkit.entity.Player;
-import org.bukkit.inventory.EquipmentSlot;
-import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
 
 import java.util.List;
@@ -28,7 +24,7 @@ import static io.papermc.paper.command.brigadier.Commands.literal;
 
 /**
  * /radahn test ... plays every cinematic on the admin alone, outside a festival.
- * Where an effect needs a body, a mannequin wearing your skin stands in.
+ * Where an effect needs a body, a mannequin wearing your skin and gear stands in.
  */
 final class TestCommands {
 
@@ -60,7 +56,7 @@ final class TestCommands {
             ctx.getSource().getSender().sendMessage(Component.text("Players only."));
             return 0;
         }
-        p.sendActionBar(Component.text("test: " + name));
+        p.sendActionBar(plugin.messages().parse("<muted>test <grad><name></grad>", net.kyori.adventure.text.minimessage.tag.resolver.Placeholder.unparsed("name", name)));
         plugin.tasks().entity(p, () -> run.accept(p));
         return Command.SINGLE_SUCCESS;
     }
@@ -88,10 +84,9 @@ final class TestCommands {
         plugin.tasks().entityLater(p, 60, () -> fx().chains().blast(p));
     }
 
+    // the blade comes down on a copy of you a few blocks ahead
     private void sword(Player p) {
-        Mannequin dummy = dummy(p);
-        fx().deaths().sword(dummy.getLocation());
-        plugin.tasks().entityLater(dummy, 80, dummy::remove);
+        fx().deaths().starfall(ahead(p), Replica.of(p));
     }
 
     // rip copies you, so you watch your own body get dragged under
@@ -109,7 +104,7 @@ final class TestCommands {
         Component title = plugin.messages().get("festival.victory-title");
         Component sub = plugin.messages().get("festival.victory-subtitle", Placeholder.unparsed("time", seconds + "s"));
         p.showTitle(Title.title(title, sub));
-        p.playSound(p, Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
+        fx().victory().play(p);
 
         BossBar bar = BossBar.bossBar(lootTitle(seconds), 1f, BossBar.Color.BLUE, BossBar.Overlay.NOTCHED_10);
         p.showBossBar(bar);
@@ -145,25 +140,14 @@ final class TestCommands {
         return plugin.messages().get("festival.loot-bar", Placeholder.unparsed("time", "0:" + (left < 10 ? "0" : "") + left));
     }
 
-    /** A copy of you three blocks ahead, same skin and armor. */
-    private Mannequin dummy(Player p) {
+    /** Three blocks ahead, facing back at you. */
+    private static Location ahead(Player p) {
         Location at = p.getLocation();
-        Vector ahead = at.getDirection().setY(0);
-        if (ahead.lengthSquared() < 0.01) ahead = new Vector(0, 0, 1);
-        at.add(ahead.normalize().multiply(3));
+        Vector dir = at.getDirection().setY(0);
+        if (dir.lengthSquared() < 0.01) dir = new Vector(0, 0, 1);
+        at.add(dir.normalize().multiply(3));
         at.setYaw(at.getYaw() + 180);
         at.setPitch(0);
-        PlayerProfile profile = p.getPlayerProfile();
-        return at.getWorld().spawn(at, Mannequin.class, m -> {
-            m.setProfile(ResolvableProfile.resolvableProfile(profile));
-            m.setPersistent(false);
-            m.setInvulnerable(true);
-            m.setImmovable(true);
-            m.customName(p.name());
-            for (EquipmentSlot slot : new EquipmentSlot[]{EquipmentSlot.HEAD, EquipmentSlot.CHEST, EquipmentSlot.LEGS, EquipmentSlot.FEET}) {
-                ItemStack item = p.getInventory().getItem(slot);
-                if (item != null) m.getEquipment().setItem(slot, item.clone());
-            }
-        });
+        return at;
     }
 }
