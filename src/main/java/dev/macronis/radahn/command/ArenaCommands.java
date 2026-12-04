@@ -10,6 +10,7 @@ import dev.macronis.radahn.RadahnFestival;
 import dev.macronis.radahn.arena.Arena;
 import dev.macronis.radahn.arena.Cuboid;
 import dev.macronis.radahn.arena.Spot;
+import dev.macronis.radahn.regen.RegenService;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
@@ -47,7 +48,12 @@ final class ArenaCommands {
         arena.then(literal("list").executes(this::list));
         arena.then(literal("create").then(argument("name", StringArgumentType.word()).executes(this::create)));
         arena.then(named("delete", (p, a) -> {
+            if (a.status() != Arena.Status.READY) {
+                msg(p, "arena.busy", a);
+                return;
+            }
             plugin.arenas().delete(a.name());
+            plugin.regen().forget(a);
             msg(p, "arena.deleted", a);
         }));
         arena.then(named("info", this::info));
@@ -56,8 +62,16 @@ final class ArenaCommands {
             if (world == null) return;
             p.teleportAsync(a.zone().centerIn(world), PlayerTeleportEvent.TeleportCause.COMMAND);
         }));
+        arena.then(named("snapshot", this::snapshot));
+        arena.then(named("reset", this::reset));
         arena.then(named("setzone", (p, a) -> withSelection(p, box -> {
             a.zone(box);
+            // old snapshot no longer covers the right blocks
+            if (a.snapshotted()) {
+                a.snapshotted(false);
+                plugin.regen().forget(a);
+                msg(p, "arena.snapshot-cleared", a);
+            }
             plugin.arenas().save();
             msg(p, "arena.zone-set", a, size(box));
         })));
@@ -163,6 +177,41 @@ final class ArenaCommands {
             msg(p, "arena.created", a, size(box));
         });
         return Command.SINGLE_SUCCESS;
+    }
+
+    private void snapshot(Player p, Arena a) {
+        if (a.zone() == null) {
+            msg(p, "arena.no-zone", a);
+            return;
+        }
+        msg(p, "regen.snapshot-start", a, Placeholder.unparsed("chunks",
+                String.valueOf((a.zone().maxChunkX() - a.zone().minChunkX() + 1) * (a.zone().maxChunkZ() - a.zone().minChunkZ() + 1))));
+        long started = System.currentTimeMillis();
+        plugin.regen().snapshot(a, pct -> msg(p, "regen.progress", a, Placeholder.unparsed("percent", String.valueOf(pct))))
+                .thenAccept(result -> report(p, a, result, "regen.snapshot-done", started));
+    }
+
+    private void reset(Player p, Arena a) {
+        if (a.status() == Arena.Status.IN_USE) {
+            msg(p, "arena.busy", a);
+            return;
+        }
+        msg(p, "regen.reset-start", a);
+        long started = System.currentTimeMillis();
+        plugin.regen().restore(a, pct -> msg(p, "regen.progress", a, Placeholder.unparsed("percent", String.valueOf(pct))))
+                .thenAccept(result -> report(p, a, result, "regen.reset-done", started));
+    }
+
+    private void report(Player p, Arena a, RegenService.Result result, String okKey, long started) {
+        switch (result) {
+            case OK -> msg(p, okKey, a, Placeholder.unparsed("seconds",
+                    String.format(Locale.ROOT, "%.1f", (System.currentTimeMillis() - started) / 1000.0)));
+            case BUSY -> msg(p, "arena.busy", a);
+            case NO_ZONE -> msg(p, "arena.no-zone", a);
+            case NO_SNAPSHOT -> msg(p, "regen.no-snapshot", a);
+            case WORLD_MISSING -> msg(p, "regen.no-world", a);
+            case FAILED -> msg(p, "regen.failed", a);
+        }
     }
 
     private void info(Player p, Arena a) {

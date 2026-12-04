@@ -72,6 +72,9 @@ arena:
   spawns-cleared: "<prefix>All entry points cleared for <white><arena></white>."
   standspawn-added: "<prefix>Spectator spawn <white><count></white> added to <white><arena></white>."
   standspawn-removed: "<prefix>Spectator spawn removed, <white><count></white> left."
+  busy: "<prefix><red><white><arena></white> is busy right now (in a festival or resetting)."
+  no-zone: "<prefix><red><white><arena></white> has no arena zone yet."
+  snapshot-cleared: "<prefix><yellow>Zone changed, the old snapshot was dropped. Take a new one when it's clean."
   nothing-near: "<prefix><red>Nothing within 3 blocks of you."
   info:
     - "<gradient:#8b0000:#ff7a18><bold><arena></bold></gradient> <dark_gray>(<status>)"
@@ -91,3 +94,13 @@ watch:
   not-in: "<prefix><red>You're not in the festival."
   command-blocked: "<prefix><red>Only <white>/leave</white> works from the stands."
   spyglass: "<gradient:#ffb347:#ff3b1f>Festival Spyglass</gradient>"
+
+regen:
+  snapshot-start: "<prefix>Snapshotting <white><arena></white> (<chunks> chunks). Make sure it's clean!"
+  snapshot-done: "<prefix><green>Snapshot of <white><arena></white> saved</green> in <white><seconds>s</white>. This is what it resets to."
+  reset-start: "<prefix>Resetting <white><arena></white>..."
+  reset-done: "<prefix><green><white><arena></white> is back to clean</green> in <white><seconds>s</white>."
+  progress: "<prefix><gray><arena>: <white><percent>%</white>"
+  no-snapshot: "<prefix><red><white><arena></white> has no snapshot. Run <white>/radahn arena snapshot <arena></white> first."
+  no-world: "<prefix><red>The world for <white><arena></white> isn't loaded."
+  failed: "<prefix><red>Something went wrong with <white><arena></white>, check the console."

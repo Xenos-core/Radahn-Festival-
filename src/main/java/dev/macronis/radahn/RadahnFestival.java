@@ -9,6 +9,7 @@ import dev.macronis.radahn.config.Messages;
 import dev.macronis.radahn.hook.VaultHook;
 import dev.macronis.radahn.keys.KeyService;
 import dev.macronis.radahn.profile.ProfileService;
+import dev.macronis.radahn.regen.RegenService;
 import dev.macronis.radahn.session.Recovery;
 import dev.macronis.radahn.session.Sessions;
 import dev.macronis.radahn.session.StashStore;
@@ -37,6 +38,7 @@ public final class RadahnFestival extends JavaPlugin {
     private ProfileService profiles;
     private KeyService keys;
     private ArenaManager arenas;
+    private RegenService regen;
     private SetupService setup;
     private AdminOutline outlines;
     private Sessions sessions;
@@ -64,6 +66,10 @@ public final class RadahnFestival extends JavaPlugin {
 
         arenas = new ArenaManager(this);
         arenas.load();
+        regen = new RegenService(this);
+        arenas.all().forEach(a -> a.snapshotted(regen.hasSnapshot(a)));
+        // give worlds a moment to settle before we start writing blocks
+        tasks.globalLater(100, regen::restoreDirty);
         setup = new SetupService(this);
         outlines = new AdminOutline(this);
 
@@ -131,6 +137,10 @@ public final class RadahnFestival extends JavaPlugin {
 
     public ArenaManager arenas() {
         return arenas;
+    }
+
+    public RegenService regen() {
+        return regen;
     }
 
     public SetupService setup() {
