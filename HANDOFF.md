@@ -4,7 +4,7 @@ Author: Macronis. Folia/Canvas 26.1.2, Java 25. Package `dev.macronis.radahn`.
 Build: `./gradlew build` (JDK 25) -> `build/libs/RadahnFestival-0.1.0.jar`.
 
 ## Where it stands
-Layers 0-6 of PLAN.md are done and compile. **Nothing has been tested on a live server yet.**
+Layers 0-7 of PLAN.md are done and compile. **Nothing has been tested on a live server yet.**
 
 | Layer | State |
 |---|---|
@@ -15,7 +15,7 @@ Layers 0-6 of PLAN.md are done and compile. **Nothing has been tested on a live 
 | 4 Festival core (start/queue/fight/loot/stop) | done |
 | 5 Cinematics (sky pull, signing title, chains, blast) | done |
 | 6 Combat & death (armor to killer, sword death, chain rip-off, ban ritual) | done |
-| 7 Victory polish | **todo** |
+| 7 Victory (loot boss bar, VICTORY title, results with player heads, /radahn stats, /radahn top) | done |
 | 8 Menu & polish | **todo** |
 
 ## Admin setup, in order
@@ -26,7 +26,8 @@ Layers 0-6 of PLAN.md are done and compile. **Nothing has been tested on a live 
 5. Stand in the stands -> `/radahn arena addstandspawn <name>` (a few).
 6. With the arena clean: `/radahn arena snapshot <name>`.
 7. `/radahn arena info <name>` must show no problems. `/radahn admin` toggles the coloured outlines.
-8. `/radahn start [arena]`, `/radahn stop`, `/radahn ban <player> [reason]`, `/radahn unban <player>`.
+8. Players: `/radahn join`, `/radahn watch`, `/radahn stats [player]`, `/radahn top`, `/leave`.
+9. `/radahn start [arena]`, `/radahn stop`, `/radahn ban <player> [reason]`, `/radahn unban <player>`.
 
 ## Code map
 - `festival/FestivalService` - the whole loop on a 1s global clock: QUEUE -> GATHERING -> COUNTDOWN -> FIGHTING -> LOOTING -> ENDING.
@@ -36,12 +37,7 @@ Layers 0-6 of PLAN.md are done and compile. **Nothing has been tested on a live 
 - `regen/` - snapshots in `snapshots/<arena>.snap`, restore only changed blocks.
 - `session/` - stash files in `stash/` bring people home after crashes or relogs.
 
-## Layer 7 (next)
-- Replace the loot actionbar in `FestivalService.tickLooting` with a boss bar.
-- Top 3 in chat with player heads (MiniMessage `<head:name>` if the server's Adventure supports it, else head-glyph fallback).
-- `/radahn stats [player]`, `/radahn top` (ProfileRepository.top already exists).
-
-## Layer 8
+## Layer 8 (next)
 - `/radahn` GUI: join/leave queue, watch, keys, buy keys, stats, top, how it works.
 - PlaceholderAPI expansion, README, performance pass, in-game testing.
 
