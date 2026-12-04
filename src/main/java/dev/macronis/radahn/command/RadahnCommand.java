@@ -17,6 +17,8 @@ import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import org.bukkit.command.CommandSender;
 import org.bukkit.entity.Player;
 
+import java.sql.SQLException;
+import java.util.concurrent.CompletableFuture;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Predicate;
@@ -72,6 +74,17 @@ public final class RadahnCommand {
                 .then(literal("stop")
                         .requires(perm(ADMIN))
                         .executes(this::stop))
+                .then(literal("ban")
+                        .requires(perm(ADMIN))
+                        .then(argument("player", StringArgumentType.word())
+                                .suggests(onlinePlayers())
+                                .executes(ctx -> ban(ctx, null))
+                                .then(argument("reason", StringArgumentType.greedyString())
+                                        .executes(ctx -> ban(ctx, StringArgumentType.getString(ctx, "reason"))))))
+                .then(literal("unban")
+                        .requires(perm(ADMIN))
+                        .then(argument("player", StringArgumentType.word())
+                                .executes(this::unban)))
                 .then(literal("reload")
                         .requires(perm(ADMIN))
                         .executes(this::reload));
@@ -167,6 +180,54 @@ public final class RadahnCommand {
         };
         plugin.messages().send(sender, key, Placeholder.unparsed("arena", arena == null ? "" : arena));
         return Command.SINGLE_SUCCESS;
+    }
+
+    private int ban(CommandContext<CommandSourceStack> ctx, String reason) {
+        CommandSender sender = ctx.getSource().getSender();
+        String name = StringArgumentType.getString(ctx, "player");
+        setBan(name, true, reason).thenAccept(found -> {
+            var who = Placeholder.unparsed("player", name);
+            if (!found) {
+                plugin.messages().send(sender, "ban.unknown", who);
+                return;
+            }
+            plugin.messages().send(sender, "ban.banned", who);
+            Player target = plugin.getServer().getPlayerExact(name);
+            if (target != null) {
+                plugin.tasks().entity(target, () -> {
+                    plugin.festivals().banish(target);
+                    plugin.messages().send(target, "ban.you", Placeholder.unparsed("reason", reason == null ? "-" : reason));
+                });
+            }
+        });
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int unban(CommandContext<CommandSourceStack> ctx) {
+        CommandSender sender = ctx.getSource().getSender();
+        String name = StringArgumentType.getString(ctx, "player");
+        setBan(name, false, null).thenAccept(found ->
+                plugin.messages().send(sender, found ? "ban.unbanned" : "ban.unknown", Placeholder.unparsed("player", name)));
+        return Command.SINGLE_SUCCESS;
+    }
+
+    /** Online profile if we have it, otherwise straight to the database. */
+    private CompletableFuture<Boolean> setBan(String name, boolean banned, String reason) {
+        return plugin.profiles().lookup(name).thenApply(found -> {
+            if (found.isEmpty()) return false;
+            var p = found.get();
+            if (banned) p.ban(reason);
+            else p.unban();
+            if (plugin.profiles().getOnline(p.uuid()).isEmpty()) {
+                try {
+                    plugin.profiles().repository().setBanOffline(p.uuid(), banned, reason);
+                } catch (SQLException e) {
+                    plugin.getLogger().warning("Couldn't save ban for " + name + ": " + e.getMessage());
+                    return false;
+                }
+            }
+            return true;
+        });
     }
 
     private int stop(CommandContext<CommandSourceStack> ctx) {

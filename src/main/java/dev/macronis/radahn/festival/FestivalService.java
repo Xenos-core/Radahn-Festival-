@@ -3,7 +3,9 @@ package dev.macronis.radahn.festival;
 import dev.macronis.radahn.RadahnFestival;
 import dev.macronis.radahn.arena.Arena;
 import dev.macronis.radahn.arena.Spot;
+import dev.macronis.radahn.festival.cinematic.BanRitual;
 import dev.macronis.radahn.festival.cinematic.Chains;
+import dev.macronis.radahn.festival.cinematic.Deaths;
 import dev.macronis.radahn.festival.cinematic.Signing;
 import dev.macronis.radahn.festival.cinematic.SkyPull;
 import dev.macronis.radahn.session.PlayerStash;
@@ -50,6 +52,8 @@ public final class FestivalService {
     private final SkyPull pull;
     private final Signing signing;
     private final Chains chains;
+    private final Deaths deaths;
+    private final BanRitual ritual;
     private volatile Festival current;
     private ScheduledTask clock;
     private ScheduledTask signingTask;
@@ -60,6 +64,8 @@ public final class FestivalService {
         this.pull = new SkyPull(plugin);
         this.signing = new Signing(plugin);
         this.chains = new Chains(plugin);
+        this.deaths = new Deaths(plugin);
+        this.ritual = new BanRitual(plugin);
     }
 
     public Festival current() {
@@ -307,7 +313,11 @@ public final class FestivalService {
 
     // --- eliminations -----------------------------------------------------
 
-    public enum Cause { KILLED, DIED, LEFT, QUIT }
+    public enum Cause { KILLED, DIED, LEFT, QUIT, BANNED }
+
+    public Deaths deaths() {
+        return deaths;
+    }
 
     /**
      * Takes someone out of the fight. Safe from any thread; the win check happens
@@ -331,6 +341,7 @@ public final class FestivalService {
             case DIED -> "festival.died";
             case LEFT -> "festival.forfeit";
             case QUIT -> "festival.fled";
+            case BANNED -> "festival.banished";
         };
         broadcastArena(f, key,
                 Placeholder.unparsed("player", f.name(victim)),
@@ -344,9 +355,34 @@ public final class FestivalService {
         Sessions.Entry entry = sessions.get(p);
         if (f == null || entry == null || entry.role() != Role.FIGHTER) return;
 
+        deaths.rip(p);
         dropEverything(p);
         eliminate(p.getUniqueId(), null, Cause.LEFT);
         sendHome(p);
+    }
+
+    /**
+     * Ban ritual for whoever's in the festival right now, then out they go.
+     * Player thread. False if they weren't in it (the ban still stands).
+     */
+    public boolean banish(Player p) {
+        UUID id = p.getUniqueId();
+        if (leaveQueue(id)) return false;
+        Sessions.Entry entry = sessions.get(p);
+        if (entry == null || p.isDead()) return false;
+
+        entry.releasing(true);
+        chains.release(id, false);
+        ritual.play(p, () -> {
+            if (entry.role() == Role.FIGHTER) {
+                dropEverything(p);
+                eliminate(id, null, Cause.BANNED);
+                sendHome(p);
+            } else {
+                plugin.spectators().leave(p);
+            }
+        });
+        return true;
     }
 
     /** Logged off mid-fight. Their stuff drops, the stash file brings them home next login. */
@@ -366,6 +402,8 @@ public final class FestivalService {
         // the winner walking off mid-loot keeps their stuff, the clock notices they're gone and wraps up
         if (f.phase() == Phase.LOOTING) return;
         if (f.isAlive(id)) {
+            // the chains drag a copy of them under, the real one is already gone
+            deaths.rip(p);
             dropEverything(p);
             eliminate(id, null, Cause.QUIT);
         }

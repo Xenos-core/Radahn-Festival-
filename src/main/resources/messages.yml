@@ -94,6 +94,8 @@ watch:
   banned: "<prefix><red>You're banned from the festival."
   not-in: "<prefix><red>You're not in the festival."
   eliminated: "<prefix>You fell. Watch the rest from the stands, or <white>/leave</white>."
+  banished: "<prefix><white><player></white> was banished from the festival. <dark_gray>(<left> left)"
+  armor-taken: "<prefix>You took <white><player></white>'s armor."
   command-blocked: "<prefix><red>Only <white>/leave</white> works from the stands."
   spyglass: "<gradient:#ffb347:#ff3b1f>Festival Spyglass</gradient>"
 
@@ -147,4 +149,12 @@ festival:
   winner: "<prefix><gradient:#ffb347:#ff3b1f><bold><player></bold></gradient> won the Festival of Radahn with <white><kills></white> kills!"
   no-winner: "<prefix>Nobody walked out of the festival."
   podium-line: "<prefix>  <gold>#<place></gold> <white><player></white> <dark_gray>- <gray><kills> kills"
+  banished: "<prefix><white><player></white> was banished from the festival. <dark_gray>(<left> left)"
+  armor-taken: "<prefix>You took <white><player></white>'s armor."
   command-blocked: "<prefix><red>That command is locked during the fight."
+
+ban:
+  banned: "<prefix><white><player></white> is banned from festivals."
+  unbanned: "<prefix><white><player></white> can join festivals again."
+  unknown: "<prefix><red>Never seen <white><player></white> before."
+  you: "<prefix><red>You've been banned from the festival.</red> <gray>Reason: <white><reason>"
