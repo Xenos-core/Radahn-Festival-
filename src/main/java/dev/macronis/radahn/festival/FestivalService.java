@@ -1,0 +1,503 @@
+package dev.macronis.radahn.festival;
+
+import dev.macronis.radahn.RadahnFestival;
+import dev.macronis.radahn.arena.Arena;
+import dev.macronis.radahn.arena.Spot;
+import dev.macronis.radahn.session.PlayerStash;
+import dev.macronis.radahn.session.Role;
+import dev.macronis.radahn.session.Sessions;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
+import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
+import net.kyori.adventure.title.Title;
+import org.bukkit.Bukkit;
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.Sound;
+import org.bukkit.attribute.Attribute;
+import org.bukkit.entity.Player;
+import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.potion.PotionEffect;
+
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Locale;
+import java.util.Set;
+import java.util.UUID;
+import java.util.function.Consumer;
+
+/**
+ * Runs one festival at a time, start to finish. The phase only ever changes on the
+ * global region thread; anything that touches a player hops onto that player's thread.
+ */
+public final class FestivalService {
+
+    public enum StartResult { OK, ALREADY_RUNNING, NO_ARENA, ARENA_BUSY, ARENA_UNPLAYABLE }
+    public enum JoinResult { OK, NOT_OPEN, ALREADY_IN, FULL, NO_KEY, BANNED, LOADING }
+
+    private static final Set<Integer> REMINDERS = Set.of(240, 180, 120, 60, 30, 10, 5, 3, 2, 1);
+    private static final Title.Times SNAPPY = Title.Times.times(Duration.ZERO, Duration.ofMillis(900), Duration.ofMillis(200));
+
+    private final RadahnFestival plugin;
+    private final Sessions sessions;
+    private volatile Festival current;
+    private ScheduledTask clock;
+
+    public FestivalService(RadahnFestival plugin, Sessions sessions) {
+        this.plugin = plugin;
+        this.sessions = sessions;
+    }
+
+    public Festival current() {
+        return current;
+    }
+
+    public boolean queued(UUID uuid) {
+        Festival f = current;
+        return f != null && f.phase() == Phase.QUEUE && f.queue().contains(uuid);
+    }
+
+    // --- start / stop ------------------------------------------------------
+
+    /** @param arenaName null to let rotation/random pick one */
+    public StartResult start(String arenaName) {
+        if (current != null) return StartResult.ALREADY_RUNNING;
+
+        int min = plugin.settings().festival().minPlayers();
+        Arena arena;
+        if (arenaName == null) {
+            arena = plugin.arenas().pick(plugin.settings().festival().arenaPick(), min);
+            if (arena == null) return StartResult.NO_ARENA;
+        } else {
+            arena = plugin.arenas().get(arenaName).orElse(null);
+            if (arena == null) return StartResult.NO_ARENA;
+            if (arena.status() != Arena.Status.READY) return StartResult.ARENA_BUSY;
+            if (!arena.playable(min)) return StartResult.ARENA_UNPLAYABLE;
+        }
+
+        arena.status(Arena.Status.IN_USE);
+        var festival = new Festival(arena, plugin.settings().festival().matchmakingSeconds());
+        current = festival;
+
+        Bukkit.getServer().sendMessage(plugin.messages().get("announce",
+                Placeholder.unparsed("arena", arena.name()),
+                Placeholder.unparsed("reward", plugin.settings().rewards().label()),
+                Placeholder.unparsed("time", clock(festival.secondsLeft()))));
+        everyone(p -> p.playSound(p, Sound.ENTITY_WITHER_SPAWN, 0.5f, 0.6f));
+
+        plugin.tasks().global(() -> clock = plugin.tasks().globalTimer(20, 20, t -> tick(festival)));
+        return StartResult.OK;
+    }
+
+    /** Admin abort. Everyone goes home with what they have and gets their key back. */
+    public boolean stop() {
+        Festival f = current;
+        if (f == null) return false;
+        plugin.tasks().global(() -> {
+            if (current != f) return;
+            f.queue().forEach(plugin.keys()::refund);
+            broadcast("festival.stopped");
+            if (f.phase() == Phase.QUEUE) {
+                f.arena().status(Arena.Status.READY);
+                close(f);
+            } else {
+                wrapUp(f, null, false);
+            }
+        });
+        return true;
+    }
+
+    // --- queue -------------------------------------------------------------
+
+    /** Player thread. */
+    public JoinResult join(Player player) {
+        Festival f = current;
+        if (f == null || f.phase() != Phase.QUEUE) return JoinResult.NOT_OPEN;
+
+        var profile = plugin.profiles().get(player);
+        if (profile == null) return JoinResult.LOADING;
+        if (profile.banned()) return JoinResult.BANNED;
+        if (sessions.in(player) || f.queue().contains(player.getUniqueId())) return JoinResult.ALREADY_IN;
+
+        int max = Math.min(plugin.settings().festival().maxPlayers(), f.arena().spawns().size());
+        synchronized (f.queue()) {
+            if (f.queue().size() >= max) return JoinResult.FULL;
+            if (!plugin.keys().spend(player)) return JoinResult.NO_KEY;
+            f.queue().add(player.getUniqueId());
+        }
+        f.remember(player.getUniqueId(), player.getName());
+
+        broadcast("festival.signed", Placeholder.unparsed("player", player.getName()),
+                Placeholder.unparsed("count", String.valueOf(f.queue().size())),
+                Placeholder.unparsed("max", String.valueOf(max)));
+        player.playSound(player, Sound.ITEM_BOOK_PAGE_TURN, 1f, 0.8f);
+        return JoinResult.OK;
+    }
+
+    /** Leaving the queue before it closes, key comes back. */
+    public boolean leaveQueue(UUID uuid) {
+        Festival f = current;
+        if (f == null || f.phase() != Phase.QUEUE) return false;
+        if (!f.queue().remove(uuid)) return false;
+        plugin.keys().refund(uuid);
+        return true;
+    }
+
+    // --- the clock ---------------------------------------------------------
+
+    private void tick(Festival f) {
+        if (current != f) return;
+        switch (f.phase()) {
+            case QUEUE -> tickQueue(f);
+            case COUNTDOWN -> tickCountdown(f);
+            case FIGHTING -> {
+                if (f.alive().size() <= 1) beginLooting(f);
+            }
+            case LOOTING -> tickLooting(f);
+            default -> { }
+        }
+    }
+
+    private void tickQueue(Festival f) {
+        int max = Math.min(plugin.settings().festival().maxPlayers(), f.arena().spawns().size());
+        int full = plugin.settings().festival().fullQueueSeconds();
+        if (f.queue().size() >= max && f.secondsLeft() > full) {
+            f.secondsLeft(full);
+            broadcast("festival.full", Placeholder.unparsed("time", clock(full)));
+        }
+
+        int left = f.tickDown();
+        if (left > 0) {
+            if (REMINDERS.contains(left)) {
+                broadcast("festival.reminder", Placeholder.unparsed("time", clock(left)),
+                        Placeholder.unparsed("count", String.valueOf(f.queue().size())),
+                        Placeholder.unparsed("max", String.valueOf(max)));
+            }
+            return;
+        }
+
+        // drop anyone who logged off while queued, they already got refunded on quit
+        List<UUID> fighters = new ArrayList<>();
+        synchronized (f.queue()) {
+            for (UUID id : f.queue()) {
+                if (Bukkit.getPlayer(id) != null) fighters.add(id);
+            }
+        }
+        if (fighters.size() < plugin.settings().festival().minPlayers()) {
+            f.queue().forEach(plugin.keys()::refund);
+            broadcast("festival.not-enough", Placeholder.unparsed("min", String.valueOf(plugin.settings().festival().minPlayers())));
+            f.arena().status(Arena.Status.READY);
+            close(f);
+            return;
+        }
+        gather(f, fighters);
+    }
+
+    private void gather(Festival f, List<UUID> fighters) {
+        f.phase(Phase.GATHERING);
+        f.arena().dirty(true);
+        plugin.arenas().save();
+
+        List<Spot> spawns = new ArrayList<>(f.arena().spawns());
+        Collections.shuffle(spawns);
+
+        for (int i = 0; i < fighters.size(); i++) {
+            Player p = Bukkit.getPlayer(fighters.get(i));
+            Location spawn = spawns.get(i).toLocation();
+            if (p == null || spawn == null) continue;
+            f.alive().add(p.getUniqueId());
+            plugin.tasks().entity(p, () -> enter(f, p, spawn));
+        }
+
+        broadcast("festival.gathering", Placeholder.unparsed("count", String.valueOf(fighters.size())));
+        // a few seconds for the teleports to land before anyone starts counting
+        plugin.tasks().globalLater(60, () -> {
+            if (current != f || f.phase() != Phase.GATHERING) return;
+            f.phase(Phase.COUNTDOWN);
+            f.secondsLeft(plugin.settings().festival().countdownSeconds() + 1);
+        });
+    }
+
+    /** Puts one fighter into the arena. Their own thread. */
+    private void enter(Festival f, Player p, Location spawn) {
+        // fighters keep their own gear, we only promise to bring them back
+        PlayerStash stash = PlayerStash.capture(p, false);
+        Sessions.Entry entry = sessions.join(p, f.arena(), Role.FIGHTER, stash);
+        if (entry == null) {
+            // somehow already in something, give the key back and skip them
+            f.alive().remove(p.getUniqueId());
+            plugin.keys().refund(p.getUniqueId());
+            return;
+        }
+        plugin.stashes().save(p.getUniqueId(), stash);
+        var profile = plugin.profiles().get(p);
+        if (profile != null) profile.addPlayed();
+
+        p.closeInventory();
+        p.setGameMode(GameMode.SURVIVAL);
+        p.setAllowFlight(false);
+        p.setFlying(false);
+        for (PotionEffect e : p.getActivePotionEffects()) p.removePotionEffect(e.getType());
+        var max = p.getAttribute(Attribute.MAX_HEALTH);
+        p.setHealth(max == null ? 20 : max.getValue());
+        p.setFoodLevel(20);
+        p.setSaturation(20f);
+        p.setFireTicks(0);
+
+        entry.releasing(true);
+        p.teleportAsync(spawn, PlayerTeleportEvent.TeleportCause.PLUGIN).thenAccept(ok -> entry.releasing(false));
+    }
+
+    private void tickCountdown(Festival f) {
+        int left = f.tickDown();
+        if (left > 0) {
+            Component title = plugin.messages().get("festival.countdown-title", Placeholder.unparsed("seconds", String.valueOf(left)));
+            Component sub = plugin.messages().get("festival.countdown-subtitle");
+            float pitch = 0.6f + (10 - Math.min(10, left)) * 0.1f;
+            fighters(f, p -> {
+                p.showTitle(Title.title(title, sub, SNAPPY));
+                p.playSound(p, Sound.BLOCK_NOTE_BLOCK_BASEDRUM, 1f, pitch);
+            });
+            return;
+        }
+
+        f.phase(Phase.FIGHTING);
+        Component title = plugin.messages().get("festival.fight-title");
+        Component sub = plugin.messages().get("festival.fight-subtitle");
+        fighters(f, p -> {
+            p.showTitle(Title.title(title, sub));
+            p.playSound(p, Sound.ENTITY_GENERIC_EXPLODE, 1f, 0.7f);
+            p.playSound(p, Sound.ENTITY_ENDER_DRAGON_GROWL, 0.6f, 1.2f);
+        });
+        if (f.alive().size() <= 1) beginLooting(f);
+    }
+
+    // --- eliminations -----------------------------------------------------
+
+    public enum Cause { KILLED, DIED, LEFT, QUIT }
+
+    /**
+     * Takes someone out of the fight. Safe from any thread; the win check happens
+     * on the next clock tick.
+     */
+    public void eliminate(UUID victim, UUID killer, Cause cause) {
+        Festival f = current;
+        if (f == null || !f.alive().remove(victim)) return;
+        f.fallen().add(victim);
+
+        var vp = plugin.profiles().getOnline(victim);
+        vp.ifPresent(p -> p.addDeath());
+        if (killer != null && !killer.equals(victim)) {
+            f.addKill(killer);
+            plugin.profiles().getOnline(killer).ifPresent(p -> p.addKill());
+        }
+
+        String key = switch (cause) {
+            case KILLED -> killer != null ? "festival.slain" : "festival.died";
+            case DIED -> "festival.died";
+            case LEFT -> "festival.forfeit";
+            case QUIT -> "festival.fled";
+        };
+        broadcastArena(f, key,
+                Placeholder.unparsed("player", f.name(victim)),
+                Placeholder.unparsed("killer", killer == null ? "" : f.name(killer)),
+                Placeholder.unparsed("left", String.valueOf(f.alive().size())));
+    }
+
+    /** /leave mid-fight: counts as a death, their gear stays behind. Player thread. */
+    public void forfeit(Player p) {
+        Festival f = current;
+        Sessions.Entry entry = sessions.get(p);
+        if (f == null || entry == null || entry.role() != Role.FIGHTER) return;
+
+        dropEverything(p);
+        eliminate(p.getUniqueId(), null, Cause.LEFT);
+        sendHome(p);
+    }
+
+    /** Logged off mid-fight. Their stuff drops, the stash file brings them home next login. */
+    public void quit(Player p) {
+        Festival f = current;
+        if (f == null) return;
+        UUID id = p.getUniqueId();
+
+        if (f.phase() == Phase.QUEUE) {
+            leaveQueue(id);
+            return;
+        }
+        Sessions.Entry entry = sessions.get(p);
+        if (entry == null || entry.role() != Role.FIGHTER) return;
+
+        sessions.remove(id);
+        // the winner walking off mid-loot keeps their stuff, the clock notices they're gone and wraps up
+        if (f.phase() == Phase.LOOTING) return;
+        if (f.isAlive(id)) {
+            dropEverything(p);
+            eliminate(id, null, Cause.QUIT);
+        }
+    }
+
+    private void dropEverything(Player p) {
+        Location at = p.getLocation();
+        for (ItemStack item : p.getInventory().getContents()) {
+            if (item != null && !item.getType().isAir()) at.getWorld().dropItemNaturally(at, item);
+        }
+        p.getInventory().clear();
+        p.setLevel(0);
+        p.setExp(0);
+    }
+
+    // --- the end -----------------------------------------------------------
+
+    private UUID winner(Festival f) {
+        synchronized (f.alive()) {
+            return f.alive().isEmpty() ? null : f.alive().iterator().next();
+        }
+    }
+
+    private void beginLooting(Festival f) {
+        UUID winner = winner(f);
+        int loot = plugin.settings().festival().lootSeconds();
+        if (winner == null || loot <= 0 || Bukkit.getPlayer(winner) == null) {
+            finish(f);
+            return;
+        }
+        f.phase(Phase.LOOTING);
+        f.secondsLeft(loot);
+        broadcastArena(f, "festival.last-standing", Placeholder.unparsed("player", f.name(winner)),
+                Placeholder.unparsed("time", clock(loot)));
+    }
+
+    private void tickLooting(Festival f) {
+        UUID winner = winner(f);
+        Player p = winner == null ? null : Bukkit.getPlayer(winner);
+        int left = f.tickDown();
+        if (p == null || left <= 0) {
+            finish(f);
+            return;
+        }
+        Component bar = plugin.messages().get("festival.loot-bar", Placeholder.unparsed("time", clock(left)));
+        p.sendActionBar(bar);
+    }
+
+    private void finish(Festival f) {
+        if (current != f || f.phase() == Phase.ENDING) return;
+        UUID winner = winner(f);
+        List<UUID> podium = f.podium(winner);
+
+        // rewards straight from config, place by place
+        for (int i = 0; i < podium.size(); i++) {
+            UUID id = podium.get(i);
+            for (String cmd : plugin.settings().rewards().forPlace(i + 1)) {
+                Bukkit.dispatchCommand(Bukkit.getConsoleSender(), cmd
+                        .replace("{player}", f.name(id))
+                        .replace("{uuid}", id.toString()));
+            }
+        }
+        if (winner != null) {
+            plugin.profiles().getOnline(winner).ifPresent(p -> p.addWin());
+            broadcast("festival.winner", Placeholder.unparsed("player", f.name(winner)),
+                    Placeholder.unparsed("kills", String.valueOf(f.kills(winner))));
+        } else {
+            broadcast("festival.no-winner");
+        }
+        for (int i = 0; i < podium.size(); i++) {
+            UUID id = podium.get(i);
+            broadcast("festival.podium-line",
+                    Placeholder.unparsed("place", String.valueOf(i + 1)),
+                    Placeholder.unparsed("player", f.name(id)),
+                    Placeholder.unparsed("kills", String.valueOf(f.kills(id))));
+        }
+        wrapUp(f, winner, true);
+    }
+
+    /** Sends every fighter and spectator of this festival home, then cleans the arena. */
+    private void wrapUp(Festival f, UUID winner, boolean natural) {
+        f.phase(Phase.ENDING);
+        for (Sessions.Entry entry : List.copyOf(sessions.all())) {
+            if (entry.arena() != f.arena()) continue;
+            Player p = Bukkit.getPlayer(entry.uuid());
+            if (p == null) {
+                sessions.remove(entry.uuid());
+                continue;
+            }
+            plugin.tasks().entity(p, () -> {
+                if (entry.role() == Role.SPECTATOR) plugin.spectators().leave(p);
+                else sendHome(p);
+            });
+        }
+
+        Arena arena = f.arena();
+        close(f);
+        // let everyone get out before blocks start changing under them
+        plugin.tasks().globalLater(60, () -> plugin.regen().restore(arena, pct -> { })
+                .thenAccept(r -> plugin.getLogger().info("Arena " + arena.name() + " reset after festival: " + r)));
+    }
+
+    /** Fighter going home with whatever they're holding. Player thread. */
+    public void sendHome(Player p) {
+        Sessions.Entry entry = sessions.remove(p.getUniqueId());
+        if (entry == null || entry.stash() == null) return;
+        entry.releasing(true);
+        if (p.isDead()) return; // respawn will route them, stash file stays for safety
+        for (PotionEffect e : p.getActivePotionEffects()) p.removePotionEffect(e.getType());
+        entry.stash().apply(p);
+        p.teleportAsync(entry.stash().origin(), PlayerTeleportEvent.TeleportCause.PLUGIN).thenAccept(ok -> {
+            if (ok) plugin.stashes().discard(p.getUniqueId());
+        });
+    }
+
+    private void close(Festival f) {
+        if (clock != null) {
+            clock.cancel();
+            clock = null;
+        }
+        if (current == f) current = null;
+    }
+
+    /** Server shutting down mid-festival: refund the queue, the rest is handled by stash files and dirty flags. */
+    public void shutdown() {
+        Festival f = current;
+        if (f != null && f.phase() == Phase.QUEUE) f.queue().forEach(plugin.keys()::refund);
+        current = null;
+    }
+
+    // --- helpers -----------------------------------------------------------
+
+    private void fighters(Festival f, Consumer<Player> action) {
+        List<UUID> ids;
+        synchronized (f.alive()) {
+            ids = List.copyOf(f.alive());
+        }
+        for (UUID id : ids) {
+            Player p = Bukkit.getPlayer(id);
+            if (p != null) plugin.tasks().entity(p, () -> action.accept(p));
+        }
+    }
+
+    private void everyone(Consumer<Player> action) {
+        for (Player p : Bukkit.getOnlinePlayers()) plugin.tasks().entity(p, () -> action.accept(p));
+    }
+
+    private void broadcast(String key, TagResolver... tags) {
+        Bukkit.getServer().sendMessage(plugin.messages().get(key, tags));
+    }
+
+    /** Only the people in this festival (fighters and the stands) hear it. */
+    private void broadcastArena(Festival f, String key, TagResolver... tags) {
+        Component msg = plugin.messages().get(key, tags);
+        for (Sessions.Entry e : sessions.all()) {
+            if (e.arena() != f.arena()) continue;
+            Player p = Bukkit.getPlayer(e.uuid());
+            if (p != null) p.sendMessage(msg);
+        }
+    }
+
+    static String clock(int seconds) {
+        return seconds >= 60 ? String.format(Locale.ROOT, "%d:%02d", seconds / 60, seconds % 60) : seconds + "s";
+    }
+}
