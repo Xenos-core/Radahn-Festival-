@@ -30,8 +30,12 @@ import org.bukkit.event.player.PlayerMoveEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.event.player.PlayerRespawnEvent;
 import org.bukkit.event.player.PlayerTeleportEvent;
+import org.bukkit.inventory.ItemStack;
 import org.bukkit.util.Vector;
+import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -235,8 +239,33 @@ public final class FighterListener implements Listener {
         event.deathMessage(null);
 
         Player killer = victim.getKiller();
+        if (killer != null && fighter(killer) != null && !killer.equals(victim)) giveArmor(event, victim, killer);
+        festivals.deaths().sword(victim.getLocation());
         festivals.eliminate(victim.getUniqueId(), killer == null ? null : killer.getUniqueId(),
                 FestivalService.Cause.KILLED);
+    }
+
+    /** The victim's armor goes straight into the killer's inventory instead of the floor. */
+    private void giveArmor(PlayerDeathEvent event, Player victim, Player killer) {
+        List<ItemStack> armor = new ArrayList<>(4);
+        for (ItemStack piece : victim.getInventory().getArmorContents()) {
+            if (piece == null || piece.getType().isAir()) continue;
+            var drops = event.getDrops().iterator();
+            while (drops.hasNext()) {
+                if (drops.next().isSimilar(piece)) {
+                    drops.remove();
+                    armor.add(piece.clone());
+                    break;
+                }
+            }
+        }
+        if (armor.isEmpty()) return;
+        plugin.tasks().entity(killer, () -> {
+            var overflow = killer.getInventory().addItem(armor.toArray(ItemStack[]::new));
+            overflow.values().forEach(item -> killer.getWorld().dropItemNaturally(killer.getLocation(), item));
+            killer.playSound(killer, Sound.ITEM_ARMOR_EQUIP_NETHERITE, 1f, 0.8f);
+            plugin.messages().send(killer, "festival.armor-taken", Placeholder.unparsed("player", victim.getName()));
+        });
     }
 
     @EventHandler(priority = EventPriority.HIGHEST)
