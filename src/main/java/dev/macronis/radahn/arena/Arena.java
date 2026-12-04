@@ -15,8 +15,9 @@ public final class Arena {
     private final String name;
     private volatile Cuboid zone;
     private volatile Cuboid noLeave;
+    private volatile Cuboid stands;
     private final List<Spot> spawns = new CopyOnWriteArrayList<>();
-    private final List<Spot> seats = new CopyOnWriteArrayList<>();
+    private final List<Spot> standSpawns = new CopyOnWriteArrayList<>();
     private volatile Status status = Status.READY;
 
     public Arena(String name) {
@@ -27,11 +28,13 @@ public final class Arena {
     public Cuboid zone() { return zone; }
     public Cuboid noLeave() { return noLeave; }
     public List<Spot> spawns() { return spawns; }
-    public List<Spot> seats() { return seats; }
+    public Cuboid stands() { return stands; }
+    public List<Spot> standSpawns() { return standSpawns; }
     public Status status() { return status; }
 
     public void zone(Cuboid zone) { this.zone = zone; }
     public void noLeave(Cuboid noLeave) { this.noLeave = noLeave; }
+    public void stands(Cuboid stands) { this.stands = stands; }
     public void status(Status status) { this.status = status; }
 
     public String world() {
@@ -45,7 +48,9 @@ public final class Arena {
         if (noLeave == null) out.add("no NoLeaveZone");
         if (zone != null && noLeave != null && !zone.encloses(noLeave)) out.add("NoLeaveZone sticks out of the arena zone");
         if (spawns.size() < minPlayers) out.add("needs at least " + minPlayers + " entry points (has " + spawns.size() + ")");
-        if (seats.isEmpty()) out.add("no spectator seats");
+        if (stands == null) out.add("no spectator stands");
+        if (stands != null && noLeave != null && stands.intersects(noLeave)) out.add("stands overlap the NoLeaveZone");
+        if (standSpawns.isEmpty()) out.add("no spectator spawn points");
         return out;
     }
 

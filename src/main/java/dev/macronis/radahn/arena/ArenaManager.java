@@ -83,8 +83,9 @@ public final class ArenaManager {
                 var arena = new Arena(key.toLowerCase(Locale.ROOT));
                 if (s.isString("zone")) arena.zone(Cuboid.parse(world, s.getString("zone")));
                 if (s.isString("no-leave")) arena.noLeave(Cuboid.parse(world, s.getString("no-leave")));
+                if (s.isString("stands")) arena.stands(Cuboid.parse(world, s.getString("stands")));
                 s.getStringList("spawns").forEach(raw -> arena.spawns().add(Spot.parse(world, raw)));
-                s.getStringList("seats").forEach(raw -> arena.seats().add(Spot.parse(world, raw)));
+                s.getStringList("stand-spawns").forEach(raw -> arena.standSpawns().add(Spot.parse(world, raw)));
                 arenas.put(arena.name(), arena);
             } catch (RuntimeException e) {
                 plugin.getLogger().log(Level.WARNING, "Skipping broken arena '" + key + "' in arenas.yml", e);
@@ -115,8 +116,9 @@ public final class ArenaManager {
             yaml.set(path + ".world", a.world());
             if (a.zone() != null) yaml.set(path + ".zone", a.zone().serialize());
             if (a.noLeave() != null) yaml.set(path + ".no-leave", a.noLeave().serialize());
+            if (a.stands() != null) yaml.set(path + ".stands", a.stands().serialize());
             yaml.set(path + ".spawns", a.spawns().stream().map(Spot::serialize).toList());
-            yaml.set(path + ".seats", a.seats().stream().map(Spot::serialize).toList());
+            yaml.set(path + ".stand-spawns", a.standSpawns().stream().map(Spot::serialize).toList());
         }
         return yaml.saveToString();
     }

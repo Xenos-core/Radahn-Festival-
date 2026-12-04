@@ -43,6 +43,13 @@ public record Cuboid(String world, int minX, int minY, int minZ, int maxX, int m
                 && other.minZ >= minZ && other.maxZ <= maxZ;
     }
 
+    public boolean intersects(Cuboid o) {
+        return world.equals(o.world)
+                && minX <= o.maxX && maxX >= o.minX
+                && minY <= o.maxY && maxY >= o.minY
+                && minZ <= o.maxZ && maxZ >= o.minZ;
+    }
+
     public int sizeX() { return maxX - minX + 1; }
     public int sizeY() { return maxY - minY + 1; }
     public int sizeZ() { return maxZ - minZ + 1; }

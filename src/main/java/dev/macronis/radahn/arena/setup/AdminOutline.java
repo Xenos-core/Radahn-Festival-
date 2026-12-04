@@ -22,7 +22,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * <ul>
  *   <li>green - arena zone</li>
  *   <li>red - NoLeaveZone</li>
- *   <li>purple - entry points, lighter purple - seats</li>
+ *   <li>gold - spectator stands</li>
+ *   <li>purple - entry points, lighter purple - spectator spawns</li>
  *   <li>white - your current wand selection</li>
  * </ul>
  */
@@ -31,7 +32,8 @@ public final class AdminOutline implements Listener {
     private static final Particle.DustOptions ZONE = new Particle.DustOptions(Color.fromRGB(0x3CFF5A), 1.3f);
     private static final Particle.DustOptions NO_LEAVE = new Particle.DustOptions(Color.fromRGB(0xFF2A2A), 1.3f);
     private static final Particle.DustOptions SPAWN = new Particle.DustOptions(Color.fromRGB(0x9B30FF), 1.5f);
-    private static final Particle.DustOptions SEAT = new Particle.DustOptions(Color.fromRGB(0xD9A6FF), 1.1f);
+    private static final Particle.DustOptions STANDS = new Particle.DustOptions(Color.fromRGB(0xFFC21A), 1.2f);
+    private static final Particle.DustOptions STAND_SPAWN = new Particle.DustOptions(Color.fromRGB(0xD9A6FF), 1.1f);
     private static final Particle.DustOptions SELECTION = new Particle.DustOptions(Color.WHITE, 1.0f);
 
     // only bother with stuff this close, the client won't render further anyway
@@ -73,8 +75,9 @@ public final class AdminOutline implements Listener {
 
             box(player, zone, ZONE);
             if (arena.noLeave() != null) box(player, arena.noLeave(), NO_LEAVE);
+            if (arena.stands() != null) box(player, arena.stands(), STANDS);
             for (Spot s : arena.spawns()) pillar(player, s, SPAWN, 2.0);
-            for (Spot s : arena.seats()) pillar(player, s, SEAT, 0.8);
+            for (Spot s : arena.standSpawns()) pillar(player, s, STAND_SPAWN, 0.8);
         }
 
         var sel = plugin.setup().selection(player);
