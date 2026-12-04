@@ -38,6 +38,7 @@ All layers (0-8) of PLAN.md are done and compile. **Nothing has been tested on a
 - `session/` - stash files in `stash/` bring people home after crashes or relogs.
 
 ## What's left
+- In game, run `/radahn test all` first: every cinematic on yourself, a mannequin for the sword.
 - Test on a real server: setup, a 2-player festival, crash mid-fight, regen speed.
 - Fix whatever testing turns up (cinematic timings, chain angles, sword rotation).
 
@@ -45,4 +46,3 @@ All layers (0-8) of PLAN.md are done and compile. **Nothing has been tested on a
 - Economy plugin: Vault assumed, not confirmed.
 - Key price 250,000 and winner reward `eco give {player} 10000000` are placeholders in config.yml.
 - Known limit: snapshots don't keep chest contents or sign text.
-- Test: /radahn test skypull|signing|chains|sword|rip|ban|victory|all (admin, self, mannequin for sword).

@@ -53,6 +53,9 @@ Admins can play every effect on themselves, no festival needed:
 `config.yml` sets player counts, timers, key price, rewards (console commands, `{player}` / `{uuid}`), allowed commands and regen speed.
 `messages.yml` holds every line in MiniMessage.
 
+## Contributing
+See [AGENTS.md](AGENTS.md) and [HANDOFF.md](HANDOFF.md).
+
 ## Building
 ```
 ./gradlew build
