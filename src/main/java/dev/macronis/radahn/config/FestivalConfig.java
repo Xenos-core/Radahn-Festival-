@@ -34,7 +34,7 @@ public record FestivalConfig(
         }
     }
 
-    public record Rewards(List<String> winner, List<String> second, List<String> third) {
+    public record Rewards(String label, List<String> winner, List<String> second, List<String> third) {
         public List<String> forPlace(int place) {
             return switch (place) {
                 case 1 -> winner;
@@ -73,6 +73,7 @@ public record FestivalConfig(
         );
 
         var rewards = new Rewards(
+                c.getString("rewards.label", "10,000,000"),
                 c.getStringList("rewards.winner"),
                 c.getStringList("rewards.second"),
                 c.getStringList("rewards.third")
