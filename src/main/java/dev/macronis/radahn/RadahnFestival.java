@@ -1,11 +1,19 @@
 package dev.macronis.radahn;
 
+import dev.macronis.radahn.arena.ArenaManager;
+import dev.macronis.radahn.arena.setup.AdminOutline;
+import dev.macronis.radahn.arena.setup.SetupService;
 import dev.macronis.radahn.command.RadahnCommand;
 import dev.macronis.radahn.config.FestivalConfig;
 import dev.macronis.radahn.config.Messages;
 import dev.macronis.radahn.hook.VaultHook;
 import dev.macronis.radahn.keys.KeyService;
 import dev.macronis.radahn.profile.ProfileService;
+import dev.macronis.radahn.session.Recovery;
+import dev.macronis.radahn.session.Sessions;
+import dev.macronis.radahn.session.StashStore;
+import dev.macronis.radahn.spectate.SpectatorListener;
+import dev.macronis.radahn.spectate.SpectatorService;
 import dev.macronis.radahn.storage.Database;
 import dev.macronis.radahn.storage.ProfileRepository;
 import dev.macronis.radahn.util.Tasks;
@@ -28,6 +36,12 @@ public final class RadahnFestival extends JavaPlugin {
     private Database database;
     private ProfileService profiles;
     private KeyService keys;
+    private ArenaManager arenas;
+    private SetupService setup;
+    private AdminOutline outlines;
+    private Sessions sessions;
+    private StashStore stashes;
+    private SpectatorService spectators;
 
     @Override
     public void onEnable() {
@@ -47,7 +61,22 @@ public final class RadahnFestival extends JavaPlugin {
 
         profiles = new ProfileService(this, new ProfileRepository(database));
         keys = new KeyService(this, profiles, VaultHook.find(this));
-        getServer().getPluginManager().registerEvents(profiles, this);
+
+        arenas = new ArenaManager(this);
+        arenas.load();
+        setup = new SetupService(this);
+        outlines = new AdminOutline(this);
+
+        sessions = new Sessions();
+        stashes = new StashStore(this);
+        spectators = new SpectatorService(this, sessions);
+
+        var pm = getServer().getPluginManager();
+        pm.registerEvents(profiles, this);
+        pm.registerEvents(setup, this);
+        pm.registerEvents(outlines, this);
+        pm.registerEvents(new SpectatorListener(this, sessions), this);
+        pm.registerEvents(new Recovery(this), this);
 
         RadahnCommand.register(this);
 
@@ -58,6 +87,12 @@ public final class RadahnFestival extends JavaPlugin {
     public void onDisable() {
         if (profiles != null) {
             profiles.flush();
+        }
+        if (arenas != null) {
+            arenas.saveNow();
+        }
+        if (stashes != null) {
+            stashes.close();
         }
         if (tasks != null) {
             tasks.cancelAll();
@@ -92,6 +127,30 @@ public final class RadahnFestival extends JavaPlugin {
 
     public KeyService keys() {
         return keys;
+    }
+
+    public ArenaManager arenas() {
+        return arenas;
+    }
+
+    public SetupService setup() {
+        return setup;
+    }
+
+    public AdminOutline outlines() {
+        return outlines;
+    }
+
+    public Sessions sessions() {
+        return sessions;
+    }
+
+    public StashStore stashes() {
+        return stashes;
+    }
+
+    public SpectatorService spectators() {
+        return spectators;
     }
 
     public static RadahnFestival get() {

@@ -8,6 +8,7 @@ import com.mojang.brigadier.context.CommandContext;
 import com.mojang.brigadier.suggestion.SuggestionProvider;
 import com.mojang.brigadier.tree.LiteralCommandNode;
 import dev.macronis.radahn.RadahnFestival;
+import dev.macronis.radahn.arena.Arena;
 import dev.macronis.radahn.keys.KeyService;
 import io.papermc.paper.command.brigadier.CommandSourceStack;
 import io.papermc.paper.plugin.lifecycle.event.types.LifecycleEvents;
@@ -31,13 +32,15 @@ public final class RadahnCommand {
     private static final String ADMIN = "radahn.admin";
 
     private final RadahnFestival plugin;
+    private final ArenaCommands arenaCommands;
 
     public RadahnCommand(RadahnFestival plugin) {
         this.plugin = plugin;
+        this.arenaCommands = new ArenaCommands(plugin);
     }
 
     public LiteralCommandNode<CommandSourceStack> build() {
-        return literal("radahn")
+        var root = literal("radahn")
                 .executes(this::help)
                 .then(literal("help").executes(this::help))
                 .then(literal("keys")
@@ -49,10 +52,69 @@ public final class RadahnCommand {
                         .then(argument("amount", IntegerArgumentType.integer(1, 64))
                                 .executes(ctx -> buyKeys(ctx, IntegerArgumentType.getInteger(ctx, "amount")))))
                 .then(adminKeys())
+                .then(literal("watch")
+                        .requires(perm("radahn.watch"))
+                        .executes(ctx -> watch(ctx, null))
+                        .then(argument("arena", StringArgumentType.word())
+                                .suggests(arenaCommands.arenaNames())
+                                .executes(ctx -> watch(ctx, StringArgumentType.getString(ctx, "arena")))))
+                .then(literal("leave").executes(this::leave))
                 .then(literal("reload")
                         .requires(perm(ADMIN))
-                        .executes(this::reload))
-                .build();
+                        .executes(this::reload));
+        arenaCommands.attach(root);
+        return root.build();
+    }
+
+    /** Plain /leave, the one command people in the festival can always use. */
+    public LiteralCommandNode<CommandSourceStack> buildLeave() {
+        return literal("leave").executes(this::leave).build();
+    }
+
+    private int watch(CommandContext<CommandSourceStack> ctx, String arenaName) {
+        Player player = player(ctx);
+        if (player == null) return 0;
+
+        Arena arena = arenaName != null
+                ? plugin.arenas().get(arenaName).orElse(null)
+                : pickWatchArena();
+        if (arena == null) {
+            plugin.messages().send(player, "watch.no-arena");
+            return 0;
+        }
+
+        plugin.tasks().entity(player, () -> {
+            switch (plugin.spectators().watch(player, arena)) {
+                case OK -> plugin.messages().send(player, "watch.joined", Placeholder.unparsed("arena", arena.name()));
+                case ALREADY_IN -> plugin.messages().send(player, "watch.already");
+                case NO_SEATS -> plugin.messages().send(player, "watch.no-seats");
+                case BANNED -> plugin.messages().send(player, "watch.banned");
+            }
+        });
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private Arena pickWatchArena() {
+        // an arena that's mid-festival is the obvious one to watch, otherwise any with seats
+        Arena fallback = null;
+        for (Arena a : plugin.arenas().all()) {
+            if (a.seats().isEmpty()) continue;
+            if (a.status() == Arena.Status.IN_USE) return a;
+            if (fallback == null) fallback = a;
+        }
+        return fallback;
+    }
+
+    private int leave(CommandContext<CommandSourceStack> ctx) {
+        Player player = player(ctx);
+        if (player == null) return 0;
+        var entry = plugin.sessions().get(player);
+        if (entry == null) {
+            plugin.messages().send(player, "watch.not-in");
+            return 0;
+        }
+        plugin.tasks().entity(player, () -> plugin.spectators().leave(player));
+        return Command.SINGLE_SUCCESS;
     }
 
     // --- player ------------------------------------------------------------
@@ -137,9 +199,17 @@ public final class RadahnCommand {
     // --- helpers -----------------------------------------------------------
 
     private Player player(CommandContext<CommandSourceStack> ctx) {
+        return player(plugin, ctx);
+    }
+
+    static Player player(RadahnFestival plugin, CommandContext<CommandSourceStack> ctx) {
         if (ctx.getSource().getExecutor() instanceof Player p) return p;
         plugin.messages().send(ctx.getSource().getSender(), "players-only");
         return null;
+    }
+
+    static Predicate<CommandSourceStack> admin() {
+        return perm(ADMIN);
     }
 
     private static Predicate<CommandSourceStack> perm(String node) {
@@ -159,9 +229,12 @@ public final class RadahnCommand {
     }
 
     public static void register(RadahnFestival plugin) {
-        var node = new RadahnCommand(plugin).build();
-        plugin.getLifecycleManager().registerEventHandler(
-                LifecycleEvents.COMMANDS,
-                event -> event.registrar().register(node, "The Festival of Radahn", List.of("festival")));
+        var command = new RadahnCommand(plugin);
+        var node = command.build();
+        var leave = command.buildLeave();
+        plugin.getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> {
+            event.registrar().register(node, "The Festival of Radahn", List.of("festival"));
+            event.registrar().register(leave, "Leave the festival");
+        });
     }
 }

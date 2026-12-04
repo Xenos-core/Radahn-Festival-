@@ -26,6 +26,8 @@ help:
   - "<gradient:#8b0000:#ff7a18><bold>Radahn Festival</bold></gradient> <dark_gray>by Macronis"
   - "<gray>/radahn keys <dark_gray>- <white>your festival keys"
   - "<gray>/radahn buykey [amount] <dark_gray>- <white>buy keys"
+  - "<gray>/radahn watch [arena] <dark_gray>- <white>take a seat in the stands"
+  - "<gray>/leave <dark_gray>- <white>leave the festival"
 
 keys:
   balance: "<prefix>You have <yellow><keys></yellow> festival key(s)."
@@ -37,3 +39,54 @@ keys:
   loading: "<prefix><gray>Your festival data is still loading, try again in a second."
   admin-edited: "<prefix><white><player></white> now has <yellow><keys></yellow> key(s)."
   unknown-player: "<prefix><red>Never seen a player called <white><player></white>."
+
+wand:
+  name: "<gradient:#ff3b1f:#ffb347><bold>Radahn Wand</bold></gradient>"
+  lore: "<gray>Left click: corner 1  <dark_gray>|</dark_gray>  Right click: corner 2"
+  given: "<prefix>Here's your wand. Left and right click two corners."
+  corner: "<prefix>Corner <white><corner></white> set to <white><x>, <y>, <z></white>."
+  incomplete: "<prefix><red>Set both corners first (wand, or /radahn pos1 and pos2)."
+
+admin:
+  on: "<prefix>Admin mode <green>on</green>. <green>Green</green> = arena, <red>red</red> = NoLeaveZone, <light_purple>purple</light_purple> = entry points & seats."
+  off: "<prefix>Admin mode <red>off</red>."
+
+arena:
+  none: "<prefix>No arenas yet. Make one with <white>/radahn arena create <name></white>."
+  list-ready: "<prefix><green>●</green> <white><arena></white> <dark_gray>(<status>)"
+  list-unready: "<prefix><red>●</red> <white><arena></white> <dark_gray>(not set up yet)"
+  exists: "<prefix><red>There's already an arena called <white><arena></white>."
+  unknown: "<prefix><red>No arena called <white><arena></white>."
+  created: "<prefix>Arena <white><arena></white> created (<size>). Next: <white>/radahn arena noleave <arena></white>."
+  deleted: "<prefix>Arena <white><arena></white> deleted."
+  zone-set: "<prefix>Arena zone for <white><arena></white> set (<size>)."
+  noleave-set: "<prefix>NoLeaveZone for <white><arena></white> set (<size>)."
+  noleave-outside: "<prefix><red>The NoLeaveZone has to sit inside the arena zone."
+  not-inside: "<prefix><red>Stand inside <white><arena></white>'s zone for that."
+  seat-in-pit: "<prefix><red>Seats can't be inside the NoLeaveZone, that's the fighting pit."
+  spawn-added: "<prefix>Entry point <white><count></white>/<white><max></white> added to <white><arena></white>."
+  spawn-removed: "<prefix>Entry point removed, <white><count></white> left."
+  spawns-cleared: "<prefix>All entry points cleared for <white><arena></white>."
+  seat-added: "<prefix>Seat <white><count></white> added to <white><arena></white>."
+  seat-removed: "<prefix>Seat removed, <white><count></white> left."
+  seats-cleared: "<prefix>All seats cleared for <white><arena></white>."
+  nothing-near: "<prefix><red>Nothing within 3 blocks of you."
+  info:
+    - "<gradient:#8b0000:#ff7a18><bold><arena></bold></gradient> <dark_gray>(<status>)"
+    - "<gray>World: <white><world></white>"
+    - "<gray>Arena zone: <white><zone></white>   NoLeaveZone: <white><noleave></white>"
+    - "<gray>Entry points: <white><spawns></white>   Seats: <white><seats></white>"
+    - "<gray>Problems: <white><problems></white>"
+
+watch:
+  joined: "<prefix>Welcome to the stands of <white><arena></white>. Use the spyglass, <white>/leave</white> to go home."
+  seated: ""
+  left: "<prefix>You left the stands. Everything's back where it was."
+  recovered: "<prefix>You didn't make it home last time, so we brought you and your stuff back."
+  already: "<prefix><red>You're already part of the festival."
+  no-arena: "<prefix><red>There's nothing to watch right now."
+  no-seats: "<prefix><red>That arena has no seats set up."
+  banned: "<prefix><red>You're banned from the festival."
+  not-in: "<prefix><red>You're not in the festival."
+  command-blocked: "<prefix><red>Only <white>/leave</white> works from the stands."
+  spyglass: "<gradient:#ffb347:#ff3b1f>Festival Spyglass</gradient>"
