@@ -13,7 +13,7 @@ announce:
   - "<gray>   Arena: <gold><arena></gold>   Reward: <gold>10,000,000</gold>"
   - "<gray>   Bring a <yellow>Festival Key</yellow> and sign your name."
   - ""
-  - "         <click:run_command:'/radahn join'><hover:show_text:'<gray>Costs 1 key'><gradient:#ff3b1f:#ffb347><bold>[ JOIN THE FESTIVAL ]</bold></gradient></hover></click>   <click:run_command:'/radahn watch'><hover:show_text:'<gray>Take a seat and a spyglass'><gray>[ WATCH ]</gray></hover></click>"
+  - "         <click:run_command:'/radahn join'><hover:show_text:'<gray>Costs 1 key'><gradient:#ff3b1f:#ffb347><bold>[ JOIN THE FESTIVAL ]</bold></gradient></hover></click>   <click:run_command:'/radahn watch'><hover:show_text:'<gray>Watch from the stands with a spyglass'><gray>[ WATCH ]</gray></hover></click>"
   - ""
   - "<dark_gray>   Matchmaking closes in <white><time></white>."
   - ""
@@ -26,7 +26,7 @@ help:
   - "<gradient:#8b0000:#ff7a18><bold>Radahn Festival</bold></gradient> <dark_gray>by Macronis"
   - "<gray>/radahn keys <dark_gray>- <white>your festival keys"
   - "<gray>/radahn buykey [amount] <dark_gray>- <white>buy keys"
-  - "<gray>/radahn watch [arena] <dark_gray>- <white>take a seat in the stands"
+  - "<gray>/radahn watch [arena] <dark_gray>- <white>watch from the stands"
   - "<gray>/leave <dark_gray>- <white>leave the festival"
 
 keys:
@@ -48,7 +48,7 @@ wand:
   incomplete: "<prefix><red>Set both corners first (wand, or /radahn pos1 and pos2)."
 
 admin:
-  on: "<prefix>Admin mode <green>on</green>. <green>Green</green> = arena, <red>red</red> = NoLeaveZone, <light_purple>purple</light_purple> = entry points & seats."
+  on: "<prefix>Admin mode <green>on</green>. <green>Green</green> = arena, <red>red</red> = NoLeaveZone, <gold>gold</gold> = stands, <light_purple>purple</light_purple> = spawn points."
   off: "<prefix>Admin mode <red>off</red>."
 
 arena:
@@ -63,29 +63,30 @@ arena:
   noleave-set: "<prefix>NoLeaveZone for <white><arena></white> set (<size>)."
   noleave-outside: "<prefix><red>The NoLeaveZone has to sit inside the arena zone."
   not-inside: "<prefix><red>Stand inside <white><arena></white>'s zone for that."
-  seat-in-pit: "<prefix><red>Seats can't be inside the NoLeaveZone, that's the fighting pit."
+  stands-set: "<prefix>Spectator stands for <white><arena></white> set (<size>). Add drop points with <white>/radahn arena addstandspawn <arena></white>."
+  stands-outside: "<prefix><red>The stands have to sit inside the arena zone."
+  stands-in-pit: "<prefix><red>The stands can't touch the NoLeaveZone."
+  not-in-stands: "<prefix><red>Stand inside <white><arena></white>'s spectator stands for that."
   spawn-added: "<prefix>Entry point <white><count></white>/<white><max></white> added to <white><arena></white>."
   spawn-removed: "<prefix>Entry point removed, <white><count></white> left."
   spawns-cleared: "<prefix>All entry points cleared for <white><arena></white>."
-  seat-added: "<prefix>Seat <white><count></white> added to <white><arena></white>."
-  seat-removed: "<prefix>Seat removed, <white><count></white> left."
-  seats-cleared: "<prefix>All seats cleared for <white><arena></white>."
+  standspawn-added: "<prefix>Spectator spawn <white><count></white> added to <white><arena></white>."
+  standspawn-removed: "<prefix>Spectator spawn removed, <white><count></white> left."
   nothing-near: "<prefix><red>Nothing within 3 blocks of you."
   info:
     - "<gradient:#8b0000:#ff7a18><bold><arena></bold></gradient> <dark_gray>(<status>)"
     - "<gray>World: <white><world></white>"
     - "<gray>Arena zone: <white><zone></white>   NoLeaveZone: <white><noleave></white>"
-    - "<gray>Entry points: <white><spawns></white>   Seats: <white><seats></white>"
+    - "<gray>Entry points: <white><spawns></white>   Stands: <white><stands></white> (<standspawns> spawns)"
     - "<gray>Problems: <white><problems></white>"
 
 watch:
-  joined: "<prefix>Welcome to the stands of <white><arena></white>. Use the spyglass, <white>/leave</white> to go home."
-  seated: ""
+  joined: "<prefix>Welcome to the stands of <white><arena></white>. Grab the spyglass, <white>/leave</white> to go home."
   left: "<prefix>You left the stands. Everything's back where it was."
   recovered: "<prefix>You didn't make it home last time, so we brought you and your stuff back."
   already: "<prefix><red>You're already part of the festival."
   no-arena: "<prefix><red>There's nothing to watch right now."
-  no-seats: "<prefix><red>That arena has no seats set up."
+  no-stands: "<prefix><red>That arena has no spectator stands set up."
   banned: "<prefix><red>You're banned from the festival."
   not-in: "<prefix><red>You're not in the festival."
   command-blocked: "<prefix><red>Only <white>/leave</white> works from the stands."

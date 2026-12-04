@@ -70,6 +70,19 @@ final class ArenaCommands {
             plugin.arenas().save();
             msg(p, "arena.noleave-set", a, size(box));
         })));
+        arena.then(named("stands", (p, a) -> withSelection(p, box -> {
+            if (a.zone() != null && !a.zone().encloses(box)) {
+                msg(p, "arena.stands-outside", a);
+                return;
+            }
+            if (a.noLeave() != null && box.intersects(a.noLeave())) {
+                msg(p, "arena.stands-in-pit", a);
+                return;
+            }
+            a.stands(box);
+            plugin.arenas().save();
+            msg(p, "arena.stands-set", a, size(box));
+        })));
         arena.then(named("addspawn", (p, a) -> {
             if (!inZone(p, a)) return;
             a.spawns().add(Spot.of(p.getLocation()));
@@ -83,22 +96,16 @@ final class ArenaCommands {
             plugin.arenas().save();
             msg(p, "arena.spawns-cleared", a);
         }));
-        arena.then(named("addseat", (p, a) -> {
-            if (!inZone(p, a)) return;
-            if (a.noLeave() != null && a.noLeave().contains(p.getLocation())) {
-                msg(p, "arena.seat-in-pit", a);
+        arena.then(named("addstandspawn", (p, a) -> {
+            if (a.stands() == null || !a.stands().contains(p.getLocation())) {
+                msg(p, "arena.not-in-stands", a);
                 return;
             }
-            a.seats().add(Spot.of(p.getLocation()));
+            a.standSpawns().add(Spot.of(p.getLocation()));
             plugin.arenas().save();
-            msg(p, "arena.seat-added", a, Placeholder.unparsed("count", String.valueOf(a.seats().size())));
+            msg(p, "arena.standspawn-added", a, Placeholder.unparsed("count", String.valueOf(a.standSpawns().size())));
         }));
-        arena.then(named("removeseat", (p, a) -> removeNearest(p, a, a.seats(), "arena.seat-removed")));
-        arena.then(named("clearseats", (p, a) -> {
-            a.seats().clear();
-            plugin.arenas().save();
-            msg(p, "arena.seats-cleared", a);
-        }));
+        arena.then(named("removestandspawn", (p, a) -> removeNearest(p, a, a.standSpawns(), "arena.standspawn-removed")));
 
         root.then(arena);
     }
@@ -166,7 +173,8 @@ final class ArenaCommands {
                 Placeholder.unparsed("zone", a.zone() == null ? "-" : a.zone().sizeX() + "x" + a.zone().sizeY() + "x" + a.zone().sizeZ()),
                 Placeholder.unparsed("noleave", a.noLeave() == null ? "-" : a.noLeave().sizeX() + "x" + a.noLeave().sizeY() + "x" + a.noLeave().sizeZ()),
                 Placeholder.unparsed("spawns", String.valueOf(a.spawns().size())),
-                Placeholder.unparsed("seats", String.valueOf(a.seats().size())),
+                Placeholder.unparsed("stands", a.stands() == null ? "-" : a.stands().sizeX() + "x" + a.stands().sizeY() + "x" + a.stands().sizeZ()),
+                Placeholder.unparsed("standspawns", String.valueOf(a.standSpawns().size())),
                 Placeholder.unparsed("status", a.status().name().toLowerCase(Locale.ROOT)),
                 Placeholder.unparsed("problems", problems.isEmpty() ? "none, good to go" : String.join(", ", problems)));
     }

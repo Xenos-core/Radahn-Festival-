@@ -87,7 +87,7 @@ public final class RadahnCommand {
             switch (plugin.spectators().watch(player, arena)) {
                 case OK -> plugin.messages().send(player, "watch.joined", Placeholder.unparsed("arena", arena.name()));
                 case ALREADY_IN -> plugin.messages().send(player, "watch.already");
-                case NO_SEATS -> plugin.messages().send(player, "watch.no-seats");
+                case NO_STANDS -> plugin.messages().send(player, "watch.no-stands");
                 case BANNED -> plugin.messages().send(player, "watch.banned");
             }
         });
@@ -95,10 +95,10 @@ public final class RadahnCommand {
     }
 
     private Arena pickWatchArena() {
-        // an arena that's mid-festival is the obvious one to watch, otherwise any with seats
+        // an arena that's mid-festival is the obvious one to watch, otherwise any with stands
         Arena fallback = null;
         for (Arena a : plugin.arenas().all()) {
-            if (a.seats().isEmpty()) continue;
+            if (a.stands() == null || a.standSpawns().isEmpty()) continue;
             if (a.status() == Arena.Status.IN_USE) return a;
             if (fallback == null) fallback = a;
         }
