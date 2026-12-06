@@ -109,23 +109,28 @@ public final class RadahnFestival extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        if (profiles != null) {
-            profiles.flush();
-        }
+        // festivals and stages first, they refund keys and may queue io for offline players
         if (festivals != null) {
             festivals.shutdown();
         }
         if (stages != null) {
             stages.shutdown();
         }
-        if (arenas != null) {
-            arenas.saveNow();
-        }
-        if (stashes != null) {
-            stashes.close();
+        if (profiles != null) {
+            profiles.stopAutosave();
         }
         if (tasks != null) {
             tasks.cancelAll();
+        }
+        if (arenas != null) {
+            arenas.saveNow();
+        }
+        // runs on this thread, so it still works with the io pool shut down
+        if (profiles != null) {
+            profiles.flush();
+        }
+        if (stashes != null) {
+            stashes.close();
         }
         if (database != null) {
             database.close();

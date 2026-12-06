@@ -2,6 +2,7 @@ package dev.macronis.radahn.profile;
 
 import dev.macronis.radahn.RadahnFestival;
 import dev.macronis.radahn.storage.ProfileRepository;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
@@ -31,12 +32,13 @@ public final class ProfileService implements Listener {
     private final RadahnFestival plugin;
     private final ProfileRepository repo;
     private final Map<UUID, FestivalProfile> online = new ConcurrentHashMap<>();
+    private final ScheduledTask autosave;
 
     public ProfileService(RadahnFestival plugin, ProfileRepository repo) {
         this.plugin = plugin;
         this.repo = repo;
 
-        plugin.getServer().getAsyncScheduler().runAtFixedRate(plugin, t -> saveDirty(),
+        this.autosave = plugin.getServer().getAsyncScheduler().runAtFixedRate(plugin, t -> saveDirty(),
                 5, 5, TimeUnit.MINUTES);
     }
 
@@ -152,6 +154,10 @@ public final class ProfileService implements Listener {
             batch.forEach(FestivalProfile::markDirty);
             plugin.getLogger().log(Level.WARNING, "Autosave failed for " + batch.size() + " profiles", e);
         }
+    }
+
+    public void stopAutosave() {
+        autosave.cancel();
     }
 
     /** Blocking, only for shutdown. */
