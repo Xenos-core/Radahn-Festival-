@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
 /**
@@ -59,7 +60,7 @@ public final class FestivalService {
     private final Deaths deaths;
     private final BanRitual ritual;
     private final Victory victory;
-    private volatile Festival current;
+    private final AtomicReference<Festival> current = new AtomicReference<>();
     private ScheduledTask clock;
     private ScheduledTask signingTask;
     private volatile BossBar lootBar;
@@ -76,11 +77,11 @@ public final class FestivalService {
     }
 
     public Festival current() {
-        return current;
+        return current.get();
     }
 
     public boolean queued(UUID uuid) {
-        Festival f = current;
+        Festival f = current.get();
         return f != null && f.phase() == Phase.QUEUE && f.queue().contains(uuid);
     }
 
@@ -88,7 +89,7 @@ public final class FestivalService {
 
     /** @param arenaName null to let rotation/random pick one */
     public StartResult start(String arenaName) {
-        if (current != null) return StartResult.ALREADY_RUNNING;
+        if (current.get() != null) return StartResult.ALREADY_RUNNING;
 
         int min = plugin.settings().festival().minPlayers();
         Arena arena;
@@ -102,10 +103,13 @@ public final class FestivalService {
             if (!arena.playable(min)) return StartResult.ARENA_UNPLAYABLE;
         }
 
-        arena.status(Arena.Status.IN_USE);
-        arena.placed().clear();
         var festival = new Festival(arena, plugin.settings().festival().matchmakingSeconds());
-        current = festival;
+        if (!current.compareAndSet(null, festival)) return StartResult.ALREADY_RUNNING;
+        if (!arena.claim(Arena.Status.READY, Arena.Status.IN_USE)) {
+            current.compareAndSet(festival, null);
+            return StartResult.ARENA_BUSY;
+        }
+        arena.placed().clear();
 
         Bukkit.getServer().sendMessage(plugin.messages().get("announce",
                 Placeholder.unparsed("arena", arena.name()),
@@ -122,10 +126,10 @@ public final class FestivalService {
 
     /** Admin abort. Everyone goes home with what they have and gets their key back. */
     public boolean stop() {
-        Festival f = current;
+        Festival f = current.get();
         if (f == null) return false;
         plugin.tasks().global(() -> {
-            if (current != f) return;
+            if (current.get() != f) return;
             f.queue().forEach(plugin.keys()::refund);
             broadcast("festival.stopped");
             if (f.phase() == Phase.QUEUE) {
@@ -142,7 +146,7 @@ public final class FestivalService {
 
     /** Player thread. */
     public JoinResult join(Player player) {
-        Festival f = current;
+        Festival f = current.get();
         if (f == null || f.phase() != Phase.QUEUE) return JoinResult.NOT_OPEN;
 
         var profile = plugin.profiles().get(player);
@@ -152,6 +156,7 @@ public final class FestivalService {
 
         int max = Math.min(plugin.settings().festival().maxPlayers(), f.arena().spawns().size());
         synchronized (f.queue()) {
+            if (f.phase() != Phase.QUEUE) return JoinResult.NOT_OPEN;
             if (f.queue().size() >= max) return JoinResult.FULL;
             if (!plugin.keys().spend(player)) return JoinResult.NO_KEY;
             f.queue().add(player.getUniqueId());
@@ -167,9 +172,11 @@ public final class FestivalService {
 
     /** Leaving the queue before it closes, key comes back. */
     public boolean leaveQueue(UUID uuid) {
-        Festival f = current;
-        if (f == null || f.phase() != Phase.QUEUE) return false;
-        if (!f.queue().remove(uuid)) return false;
+        Festival f = current.get();
+        if (f == null) return false;
+        synchronized (f.queue()) {
+            if (f.phase() != Phase.QUEUE || !f.queue().remove(uuid)) return false;
+        }
         plugin.keys().refund(uuid);
         return true;
     }
@@ -177,7 +184,7 @@ public final class FestivalService {
     // --- the clock ---------------------------------------------------------
 
     private void tick(Festival f) {
-        if (current != f) return;
+        if (current.get() != f) return;
         switch (f.phase()) {
             case QUEUE -> tickQueue(f);
             case COUNTDOWN -> tickCountdown(f);
@@ -221,8 +228,11 @@ public final class FestivalService {
             for (UUID id : f.queue()) {
                 if (Bukkit.getPlayer(id) != null) fighters.add(id);
             }
+            // nobody joins or leaves the queue past this point
+            f.phase(Phase.GATHERING);
         }
         if (fighters.size() < plugin.settings().festival().minPlayers()) {
+            f.phase(Phase.ENDING);
             f.queue().forEach(plugin.keys()::refund);
             broadcast("festival.not-enough", Placeholder.unparsed("min", String.valueOf(plugin.settings().festival().minPlayers())));
             f.arena().status(Arena.Status.READY);
@@ -233,7 +243,6 @@ public final class FestivalService {
     }
 
     private void gather(Festival f, List<UUID> fighters) {
-        f.phase(Phase.GATHERING);
         f.arena().dirty(true);
         plugin.arenas().save();
 
@@ -266,7 +275,7 @@ public final class FestivalService {
         }, () -> {
             long wait = Math.max(1, (minimum - (System.currentTimeMillis() - started)) / 50);
             plugin.tasks().globalLater(wait, () -> {
-                if (current != f || f.phase() != Phase.GATHERING) return;
+                if (current.get() != f || f.phase() != Phase.GATHERING) return;
                 f.phase(Phase.COUNTDOWN);
                 f.secondsLeft(plugin.settings().festival().countdownSeconds() + 1);
             });
@@ -303,7 +312,7 @@ public final class FestivalService {
         entry.lift(pull.pull(p, spawn, plugin.settings().cinematics().liftTicks(), () -> sessions.get(p) == entry, () -> {
             entry.lift(null);
             entry.releasing(false);
-            if (current == f && f.isAlive(p.getUniqueId()) && !f.phase().equals(Phase.FIGHTING)) {
+            if (current.get() == f && f.isAlive(p.getUniqueId()) && !f.phase().equals(Phase.FIGHTING)) {
                 chains.bind(p, plugin.settings().cinematics().chains());
             }
         }));
@@ -368,7 +377,7 @@ public final class FestivalService {
      * on the next clock tick.
      */
     public void eliminate(UUID victim, UUID killer, Cause cause) {
-        Festival f = current;
+        Festival f = current.get();
         if (f == null || !f.alive().remove(victim)) return;
         f.fallen().add(victim);
         chains.release(victim, false);
@@ -395,7 +404,7 @@ public final class FestivalService {
 
     /** /leave mid-fight: counts as a death, their gear stays behind. Player thread. */
     public void forfeit(Player p) {
-        Festival f = current;
+        Festival f = current.get();
         Sessions.Entry entry = sessions.get(p);
         if (f == null || entry == null || entry.role() != Role.FIGHTER) return;
 
@@ -435,7 +444,7 @@ public final class FestivalService {
         UUID id = p.getUniqueId();
         chains.release(id, false);
         ritual.land(p);
-        Festival f = current;
+        Festival f = current.get();
         if (f != null && f.phase() == Phase.QUEUE) {
             leaveQueue(id);
             return;
@@ -527,7 +536,7 @@ public final class FestivalService {
     }
 
     private void finish(Festival f) {
-        if (current != f || f.phase() == Phase.ENDING) return;
+        if (current.get() != f || f.phase() == Phase.ENDING) return;
         UUID winner = winner(f);
         List<UUID> podium = f.podium(winner);
 
@@ -620,14 +629,14 @@ public final class FestivalService {
             clock.cancel();
             clock = null;
         }
-        if (current == f) current = null;
+        current.compareAndSet(f, null);
     }
 
     /** Server shutting down mid-festival: refund the queue, the rest is handled by stash files and dirty flags. */
     public void shutdown() {
-        Festival f = current;
+        Festival f = current.get();
         if (f != null && f.phase() == Phase.QUEUE) f.queue().forEach(plugin.keys()::refund);
-        current = null;
+        current.set(null);
     }
 
     // --- helpers -----------------------------------------------------------
