@@ -28,7 +28,7 @@ public final class Arena {
     private final Set<Material> sturdy = ConcurrentHashMap.newKeySet();
     // block keys placed during the current festival, those never count as sturdy
     private final Set<Long> placed = ConcurrentHashMap.newKeySet();
-    private volatile Status status = Status.READY;
+    private final java.util.concurrent.atomic.AtomicReference<Status> status = new java.util.concurrent.atomic.AtomicReference<>(Status.READY);
     private volatile boolean snapshotted;
     // set while a fight is on, so a crash mid-festival still gets the arena cleaned on next boot
     private volatile boolean dirty;
@@ -56,7 +56,7 @@ public final class Arena {
     public boolean isSturdy(Material type, long blockKey) {
         return isSturdy(type) && !placed.contains(blockKey);
     }
-    public Status status() { return status; }
+    public Status status() { return status.get(); }
     public boolean snapshotted() { return snapshotted; }
     public boolean dirty() { return dirty; }
 
@@ -66,7 +66,9 @@ public final class Arena {
     }
     public void noLeave(Zone noLeave) { this.noLeave = noLeave; }
     public void stands(Zone stands) { this.stands = stands; }
-    public void status(Status status) { this.status = status; }
+    public void status(Status status) { this.status.set(status); }
+    /** Moves status only if it's still {@code from}. */
+    public boolean claim(Status from, Status to) { return status.compareAndSet(from, to); }
     public void snapshotted(boolean snapshotted) { this.snapshotted = snapshotted; }
     public void dirty(boolean dirty) { this.dirty = dirty; }
 

@@ -78,6 +78,15 @@ public final class Tasks {
         entity.getScheduler().run(plugin, t -> task.run(), null);
     }
 
+    /** Like {@link #entity} but {@code retired} runs if the entity is gone before the task does. */
+    public void entity(Entity entity, Runnable task, Runnable retired) {
+        entity.getScheduler().run(plugin, t -> task.run(), retired);
+    }
+
+    public ScheduledTask entityTimer(Entity entity, long delayTicks, long periodTicks, Consumer<ScheduledTask> task, Runnable retired) {
+        return entity.getScheduler().runAtFixedRate(plugin, task, retired, Math.max(1, delayTicks), Math.max(1, periodTicks));
+    }
+
     public ScheduledTask entityLater(Entity entity, long delayTicks, Runnable task) {
         return entity.getScheduler().runDelayed(plugin, t -> task.run(), null, Math.max(1, delayTicks));
     }
@@ -96,6 +105,7 @@ public final class Tasks {
         return CompletableFuture.supplyAsync(task, io);
     }
 
+    /** Stops timers and waits for queued disk/database work to finish. */
     public void cancelAll() {
         plugin.getServer().getGlobalRegionScheduler().cancelTasks(plugin);
         plugin.getServer().getAsyncScheduler().cancelTasks(plugin);
