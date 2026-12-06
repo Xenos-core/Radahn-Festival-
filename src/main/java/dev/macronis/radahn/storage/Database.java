@@ -7,6 +7,8 @@ import dev.macronis.radahn.config.FestivalConfig;
 import java.io.File;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Statement;
+import java.util.Locale;
 
 /**
  * Connection pool + schema. SQLite by default, MySQL/MariaDB if configured.
@@ -40,7 +42,12 @@ public final class Database implements AutoCloseable {
         }
 
         this.pool = new HikariDataSource(hc);
-        createTables();
+        try {
+            createTables();
+        } catch (RuntimeException e) {
+            pool.close();
+            throw e;
+        }
     }
 
     private void createTables() {
@@ -56,18 +63,28 @@ public final class Database implements AutoCloseable {
                     played      INT          NOT NULL DEFAULT 0,
                     banned      BOOLEAN      NOT NULL DEFAULT FALSE,
                     ban_reason  VARCHAR(255),
-                    first_seen  BIGINT       NOT NULL
+                    first_seen  BIGINT       NOT NULL,
+                    last_seen   BIGINT       NOT NULL DEFAULT 0
                 )""";
 
         try (Connection c = connection(); var st = c.createStatement()) {
             st.executeUpdate(players);
-            st.executeUpdate("CREATE INDEX " + (mysql ? "" : "IF NOT EXISTS ")
-                    + "idx_radahn_name ON radahn_players (name_lower)");
-        } catch (SQLException e) {
             // mysql has no IF NOT EXISTS for indexes, a duplicate here is fine
-            if (!mysql || !e.getMessage().toLowerCase().contains("duplicate")) {
-                throw new IllegalStateException("Couldn't set up the database", e);
-            }
+            tolerate(st, "CREATE INDEX " + (mysql ? "" : "IF NOT EXISTS ")
+                    + "idx_radahn_name ON radahn_players (name_lower)", "duplicate");
+            // older databases were made before last_seen existed
+            tolerate(st, "ALTER TABLE radahn_players ADD COLUMN last_seen BIGINT NOT NULL DEFAULT 0", "duplicate column");
+        } catch (SQLException e) {
+            throw new IllegalStateException("Couldn't set up the database", e);
+        }
+    }
+
+    private static void tolerate(Statement st, String sql, String expected) throws SQLException {
+        try {
+            st.executeUpdate(sql);
+        } catch (SQLException e) {
+            String msg = e.getMessage();
+            if (msg == null || !msg.toLowerCase(Locale.ROOT).contains(expected)) throw e;
         }
     }
 
@@ -82,6 +99,11 @@ public final class Database implements AutoCloseable {
     /** {@code GREATEST} on mysql, {@code MAX} on sqlite. */
     public String greatest() {
         return mysql ? "GREATEST" : "MAX";
+    }
+
+    /** {@code LEAST} on mysql, {@code MIN} on sqlite. */
+    public String least() {
+        return mysql ? "LEAST" : "MIN";
     }
 
     @Override
