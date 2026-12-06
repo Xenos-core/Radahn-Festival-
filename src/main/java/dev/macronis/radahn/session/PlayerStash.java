@@ -27,6 +27,7 @@ public record PlayerStash(
 ) {
 
     private static final int VERSION = 1;
+    private static final int MAX_ITEMS_BYTES = 16 << 20;
 
     public static PlayerStash capture(Player p, boolean withItems) {
         Location l = p.getLocation();
@@ -49,14 +50,18 @@ public record PlayerStash(
         return new Location(w, x, y, z, yaw, pitch);
     }
 
-    /** Puts their state back. Doesn't teleport, the caller does that async. Player thread only. */
+    /**
+     * Puts their state back. Doesn't teleport, the caller does that async. Player thread only.
+     * Fighters (no items) keep whatever XP they have now: it drops with them like their gear.
+     */
     public void apply(Player p) {
         if (items != null) {
             p.getInventory().setContents(ItemStack.deserializeItemsFromBytes(items));
+            p.setLevel(level);
+            p.setExp(exp);
         }
         p.setGameMode(gameMode);
-        p.setLevel(level);
-        p.setExp(exp);
+        p.setGravity(true);
 
         var max = p.getAttribute(Attribute.MAX_HEALTH);
         double cap = max == null ? 20 : max.getValue();
@@ -100,7 +105,9 @@ public record PlayerStash(
         GameMode mode = GameMode.valueOf(in.readUTF());
         byte[] items = null;
         if (in.readBoolean()) {
-            items = new byte[in.readInt()];
+            int length = in.readInt();
+            if (length < 0 || length > MAX_ITEMS_BYTES) throw new IOException("bad item data length " + length);
+            items = new byte[length];
             in.readFully(items);
         }
         return new PlayerStash(world, x, y, z, yaw, pitch, mode, items,
