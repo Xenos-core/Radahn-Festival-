@@ -116,6 +116,7 @@ public final class Arena {
         if (zone != null && stands != null && !zone.encloses(stands)) out.add("stands stick out of the arena zone");
         if (stands != null && noLeave != null && noLeave.encloses(stands)) out.add("the stands sit inside the NoLeaveZone");
         if (noLeave != null && standSpawns.stream().anyMatch(s -> noLeave.contains(s.x(), s.y(), s.z()))) out.add("a stand spawn is inside the NoLeaveZone");
+        if (stands != null && standSpawns.stream().anyMatch(s -> !stands.contains(s.x(), s.y(), s.z()))) out.add("a stand spawn is outside the stands");
         if (standSpawns.isEmpty()) out.add("no spectator spawn points");
         if (!snapshotted) out.add("no clean snapshot yet (/radahn arena snapshot " + name + ")");
         return out;
