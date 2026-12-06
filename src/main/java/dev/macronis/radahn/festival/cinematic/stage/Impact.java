@@ -53,13 +53,15 @@ public final class Impact {
         }
     }
 
-    /** The hurt-camera tilt without damage. Each player is checked on their own thread, one task each. */
+    /** The hurt-camera tilt without damage, for the festival's fighters and stands. Each is checked on their own thread. */
     public static void shake(Stage stage, double radius, int pulses) {
         Location anchor = stage.anchor();
         World world = stage.world();
         double sq = radius * radius;
         var tasks = stage.plugin().tasks();
-        for (Player p : Bukkit.getOnlinePlayers()) {
+        for (var entry : stage.plugin().sessions().all()) {
+            Player p = Bukkit.getPlayer(entry.uuid());
+            if (p == null) continue;
             tasks.entity(p, () -> {
                 Location l = p.getLocation();
                 if (l.getWorld() != world || l.distanceSquared(anchor) > sq) return;
