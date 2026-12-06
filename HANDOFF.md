@@ -23,7 +23,7 @@ See `AGENTS.md`. Folia threading only through `util/Tasks`, all player text in `
 - `/radahn arena status <name>`
 - `/radahn admin` toggles outlines for all arenas, circles get a ring at your own height
 - Stands can wrap around the pit (the pit is cut out). Old `arenas.yml` still loads
-- `/radahn arena block <name> add|remove|list` with a block in hand: sturdy blocks (saved as `sturdy-blocks`). During a festival they can't be broken, blown up or pushed, and pearls bounce off them. Barriers always count
+- `/radahn arena block <name> add|remove|list` with a block in hand: sturdy blocks (saved as `sturdy-blocks`). During a festival they can't be broken, blown up or pushed, and pearls bounce off them. Barriers always count. Blocks placed during the festival never count, only the arena's own (`Arena.placed`, cleared on start)
 
 ## Guard (festival/GuardListener)
 - While a festival is in the arena, players outside it (no session, no `radahn.admin`) are bounced off the NoLeaveZone, can't teleport or pearl in, and get sent to world spawn if they're already inside

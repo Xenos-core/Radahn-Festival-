@@ -103,6 +103,7 @@ public final class FestivalService {
         }
 
         arena.status(Arena.Status.IN_USE);
+        arena.placed().clear();
         var festival = new Festival(arena, plugin.settings().festival().matchmakingSeconds());
         current = festival;
 

@@ -26,6 +26,8 @@ public final class Arena {
     private final List<Spot> standSpawns = new CopyOnWriteArrayList<>();
     // block types nobody can break or pearl through while a festival runs here
     private final Set<Material> sturdy = ConcurrentHashMap.newKeySet();
+    // block keys placed during the current festival, those never count as sturdy
+    private final Set<Long> placed = ConcurrentHashMap.newKeySet();
     private volatile Status status = Status.READY;
     private volatile boolean snapshotted;
     // set while a fight is on, so a crash mid-festival still gets the arena cleaned on next boot
@@ -43,10 +45,16 @@ public final class Arena {
     public Zone stands() { return stands; }
     public List<Spot> standSpawns() { return standSpawns; }
     public Set<Material> sturdy() { return sturdy; }
+    public Set<Long> placed() { return placed; }
 
     /** Barriers always count, plus whatever was added with /radahn arena block. */
     public boolean isSturdy(Material type) {
         return type == Material.BARRIER || sturdy.contains(type);
+    }
+
+    /** A sturdy type that was part of the arena, not something a fighter put down. */
+    public boolean isSturdy(Material type, long blockKey) {
+        return isSturdy(type) && !placed.contains(blockKey);
     }
     public Status status() { return status; }
     public boolean snapshotted() { return snapshotted; }

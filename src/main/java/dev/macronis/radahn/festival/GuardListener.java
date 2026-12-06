@@ -21,6 +21,7 @@ import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.block.BlockExplodeEvent;
 import org.bukkit.event.block.BlockPistonExtendEvent;
 import org.bukkit.event.block.BlockPistonRetractEvent;
+import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.ProjectileHitEvent;
@@ -56,6 +57,14 @@ public final class GuardListener implements Listener {
 
     private boolean outsider(Player p) {
         return !sessions.in(p) && !p.hasPermission(BYPASS);
+    }
+
+    private static long key(Block b) {
+        return ((long) b.getX() & 0x3FFFFFF) << 38 | ((long) b.getZ() & 0x3FFFFFF) << 12 | (b.getY() & 0xFFF);
+    }
+
+    private static boolean sturdy(Arena arena, Block b) {
+        return arena.isSturdy(b.getType(), key(b)) && inside(arena.zone(), b);
     }
 
     private static boolean inside(Zone z, Block b) {
@@ -108,7 +117,7 @@ public final class GuardListener implements Listener {
         Zone zone = arena.zone();
         if (zone == null || !zone.contains(to) || !Bukkit.isOwnedByCurrentRegion(to)) return false;
         Block feet = to.getBlock();
-        return arena.isSturdy(feet.getType()) || arena.isSturdy(feet.getRelative(0, 1, 0).getType());
+        return sturdy(arena, feet) || sturdy(arena, feet.getRelative(0, 1, 0));
     }
 
     /** Nobody outside the fight hurts a fighter, arrows and pearls from the outside included. */
@@ -125,9 +134,17 @@ public final class GuardListener implements Listener {
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
     public void onBreak(BlockBreakEvent event) {
         Arena arena = live();
-        if (arena == null || !arena.isSturdy(event.getBlock().getType()) || !inside(arena.zone(), event.getBlock())) return;
+        if (arena == null || !sturdy(arena, event.getBlock())) return;
         if (!sessions.in(event.getPlayer()) && event.getPlayer().hasPermission(BYPASS)) return;
         event.setCancelled(true);
+    }
+
+    /** Whatever gets placed mid-festival stays breakable, even if it's a sturdy type. */
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onPlace(BlockPlaceEvent event) {
+        Arena arena = live();
+        Block b = event.getBlock();
+        if (arena != null && arena.isSturdy(b.getType()) && inside(arena.zone(), b)) arena.placed().add(key(b));
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
@@ -143,7 +160,7 @@ public final class GuardListener implements Listener {
     private void spare(List<Block> blocks) {
         Arena arena = live();
         if (arena == null) return;
-        blocks.removeIf(b -> arena.isSturdy(b.getType()) && inside(arena.zone(), b));
+        blocks.removeIf(b -> sturdy(arena, b));
     }
 
     @EventHandler(priority = EventPriority.LOWEST, ignoreCancelled = true)
@@ -159,7 +176,7 @@ public final class GuardListener implements Listener {
     private boolean moves(List<Block> blocks) {
         Arena arena = live();
         if (arena == null) return false;
-        for (Block b : blocks) if (arena.isSturdy(b.getType()) && inside(arena.zone(), b)) return true;
+        for (Block b : blocks) if (sturdy(arena, b)) return true;
         return false;
     }
 
@@ -170,7 +187,7 @@ public final class GuardListener implements Listener {
         Block hit = event.getHitBlock();
         if (hit == null || event.getHitBlockFace() == null) return;
         Arena arena = live();
-        if (arena == null || !arena.isSturdy(hit.getType()) || !inside(arena.zone(), hit)) return;
+        if (arena == null || !sturdy(arena, hit)) return;
 
         event.setCancelled(true);
         Vector n = event.getHitBlockFace().getDirection();
