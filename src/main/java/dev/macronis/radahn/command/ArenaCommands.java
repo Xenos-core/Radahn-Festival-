@@ -33,6 +33,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 import java.util.stream.Collectors;
 
 import static io.papermc.paper.command.brigadier.Commands.argument;
@@ -72,11 +73,7 @@ final class ArenaCommands {
         var arena = literal("arena").requires(RadahnCommand.admin());
         arena.then(literal("list").executes(this::list));
         arena.then(literal("create").then(argument("name", StringArgumentType.word()).executes(this::create)));
-        arena.then(named("delete", (p, a) -> {
-            if (a.status() != Arena.Status.READY) {
-                fail(p, "arena.busy", a);
-                return;
-            }
+        arena.then(mutating("delete", (p, a) -> {
             plugin.arenas().delete(a.name());
             plugin.regen().forget(a);
             ok(p, "arena.deleted", a);
@@ -101,7 +98,7 @@ final class ArenaCommands {
                                 .then(argument("maxY", IntegerArgumentType.integer()).executes(ctx -> circle(ctx, true))))))));
         arena.then(literal("cuboid").then(arenaArg().then(partArg().executes(this::cuboid))));
 
-        arena.then(named("addspawn", (p, a) -> {
+        arena.then(mutating("addspawn", (p, a) -> {
             Zone fight = a.noLeave() != null ? a.noLeave() : a.zone();
             if (fight == null || !fight.contains(p.getLocation())) {
                 fail(p, "arena.not-inside", a);
@@ -111,12 +108,12 @@ final class ArenaCommands {
             saved(p, a, "arena.spawn-added", Placeholder.unparsed("count", String.valueOf(a.spawns().size())),
                     Placeholder.unparsed("max", String.valueOf(plugin.settings().festival().maxPlayers())));
         }));
-        arena.then(named("removespawn", (p, a) -> removeNearest(p, a, a.spawns(), "arena.spawn-removed")));
-        arena.then(named("clearspawns", (p, a) -> {
+        arena.then(mutating("removespawn", (p, a) -> removeNearest(p, a, a.spawns(), "arena.spawn-removed")));
+        arena.then(mutating("clearspawns", (p, a) -> {
             a.spawns().clear();
             saved(p, a, "arena.spawns-cleared");
         }));
-        arena.then(named("addstandspawn", (p, a) -> {
+        arena.then(mutating("addstandspawn", (p, a) -> {
             if (!a.inStands(p.getLocation())) {
                 fail(p, "arena.not-in-stands", a);
                 return;
@@ -124,7 +121,7 @@ final class ArenaCommands {
             a.standSpawns().add(Spot.of(p.getLocation()));
             saved(p, a, "arena.standspawn-added", Placeholder.unparsed("count", String.valueOf(a.standSpawns().size())));
         }));
-        arena.then(named("removestandspawn", (p, a) -> removeNearest(p, a, a.standSpawns(), "arena.standspawn-removed")));
+        arena.then(mutating("removestandspawn", (p, a) -> removeNearest(p, a, a.standSpawns(), "arena.standspawn-removed")));
 
         arena.then(literal("block").then(arenaArg()
                 .then(literal("add").executes(ctx -> sturdy(ctx, true)))
@@ -137,67 +134,70 @@ final class ArenaCommands {
     // --- shapes ------------------------------------------------------------
 
     private int circle(CommandContext<CommandSourceStack> ctx, boolean heights) {
-        Player p = RadahnCommand.player(plugin, ctx);
-        Arena a = arena(ctx, p);
-        if (a == null) return 0;
-        String part = part(ctx, p, a);
-        if (part == null) return 0;
-
+        String name = StringArgumentType.getString(ctx, "name");
+        String partArg = StringArgumentType.getString(ctx, "part");
         double radius = DoubleArgumentType.getDouble(ctx, "radius");
-        Location at = p.getLocation();
-        World w = at.getWorld();
-        int min, max;
-        if (heights) {
-            min = IntegerArgumentType.getInteger(ctx, "minY");
-            max = IntegerArgumentType.getInteger(ctx, "maxY");
-            if (min >= max || min < w.getMinHeight() || max >= w.getMaxHeight()) {
-                fail(p, "arena.bad-height", a);
-                return 0;
+        int minY = heights ? IntegerArgumentType.getInteger(ctx, "minY") : 0;
+        int maxY = heights ? IntegerArgumentType.getInteger(ctx, "maxY") : 0;
+        return asPlayer(ctx, p -> {
+            Arena a = arena(name, p);
+            if (a == null) return;
+            String part = part(partArg, p, a);
+            if (part == null) return;
+
+            Location at = p.getLocation();
+            World w = at.getWorld();
+            int min, max;
+            if (heights) {
+                min = minY;
+                max = maxY;
+                if (min >= max || min < w.getMinHeight() || max >= w.getMaxHeight()) {
+                    fail(p, "arena.bad-height", a);
+                    return;
+                }
+            } else {
+                var setup = plugin.settings().setup();
+                min = at.getBlockY() - setup.circleBelow();
+                max = at.getBlockY() + setup.circleAbove();
+                // inner parts fit the arena's height unless told otherwise
+                Zone zone = a.zone();
+                if (!part.equals("zone") && zone != null) {
+                    min = Math.max(min, zone.minY());
+                    max = Math.min(max, zone.maxY());
+                }
+                min = Math.max(min, w.getMinHeight());
+                max = Math.min(max, w.getMaxHeight() - 1);
             }
-        } else {
-            var setup = plugin.settings().setup();
-            min = at.getBlockY() - setup.circleBelow();
-            max = at.getBlockY() + setup.circleAbove();
-            // inner parts fit the arena's height unless told otherwise
-            Zone zone = a.zone();
-            if (!part.equals("zone") && zone != null) {
-                min = Math.max(min, zone.minY());
-                max = Math.min(max, zone.maxY());
-            }
-            min = Math.max(min, w.getMinHeight());
-            max = Math.min(max, w.getMaxHeight() - 1);
-        }
-        apply(p, a, part, Circle.at(at, radius, min, max));
-        return Command.SINGLE_SUCCESS;
+            apply(p, a, part, Circle.at(at, radius, min, max));
+        });
     }
 
     private int cuboid(CommandContext<CommandSourceStack> ctx) {
-        Player p = RadahnCommand.player(plugin, ctx);
-        Arena a = arena(ctx, p);
-        if (a == null) return 0;
-        String part = part(ctx, p, a);
-        if (part == null) return 0;
-        var sel = plugin.setup().selection(p);
-        if (!sel.complete()) {
-            fail(p, "wand.incomplete", a);
-            return 0;
-        }
-        apply(p, a, part, Cuboid.of(sel.first(), sel.second()));
-        return Command.SINGLE_SUCCESS;
+        String name = StringArgumentType.getString(ctx, "name");
+        String partArg = StringArgumentType.getString(ctx, "part");
+        return asPlayer(ctx, p -> {
+            Arena a = arena(name, p);
+            if (a == null) return;
+            String part = part(partArg, p, a);
+            if (part == null) return;
+            var sel = plugin.setup().selection(p);
+            if (!sel.complete()) {
+                fail(p, "wand.incomplete", a);
+                return;
+            }
+            apply(p, a, part, Cuboid.of(sel.first(), sel.second()));
+        });
     }
 
     /** Checks the new shape against the others, then sets it. */
     private void apply(Player p, Arena a, String part, Zone shape) {
+        if (!ready(p, a)) return;
         TagResolver partName = partName(part);
         if (a.world() != null && !a.world().equals(shape.world())) {
             fail(p, "arena.wrong-world", a, Placeholder.unparsed("world", a.world()));
             return;
         }
         if (part.equals("zone")) {
-            if (a.status() != Arena.Status.READY) {
-                fail(p, "arena.busy", a);
-                return;
-            }
             a.zone(shape);
             if (a.snapshotted()) {
                 a.snapshotted(false);
@@ -228,57 +228,56 @@ final class ArenaCommands {
     // --- sturdy blocks ------------------------------------------------------
 
     private int sturdy(CommandContext<CommandSourceStack> ctx, boolean add) {
-        Player p = RadahnCommand.player(plugin, ctx);
-        Arena a = arena(ctx, p);
-        if (a == null) return 0;
-        Material type = p.getInventory().getItemInMainHand().getType();
-        if (type.isAir() || !type.isBlock()) {
-            fail(p, "arena.block-hold", a);
-            return 0;
-        }
-        TagResolver block = Placeholder.unparsed("block", type.getKey().getKey());
-        if (add ? !a.sturdy().add(type) : !a.sturdy().remove(type)) {
-            fail(p, add ? "arena.block-already" : "arena.block-missing", a, block);
-            return 0;
-        }
-        plugin.arenas().save();
-        ok(p, add ? "arena.block-added" : "arena.block-removed", a, block);
-        return Command.SINGLE_SUCCESS;
+        String name = StringArgumentType.getString(ctx, "name");
+        return asPlayer(ctx, p -> {
+            Arena a = arena(name, p);
+            if (a == null || !ready(p, a)) return;
+            Material type = p.getInventory().getItemInMainHand().getType();
+            if (type.isAir() || !type.isBlock()) {
+                fail(p, "arena.block-hold", a);
+                return;
+            }
+            TagResolver block = Placeholder.unparsed("block", type.getKey().getKey());
+            if (add ? !a.sturdy().add(type) : !a.sturdy().remove(type)) {
+                fail(p, add ? "arena.block-already" : "arena.block-missing", a, block);
+                return;
+            }
+            plugin.arenas().save();
+            ok(p, add ? "arena.block-added" : "arena.block-removed", a, block);
+        });
     }
 
     private int sturdyList(CommandContext<CommandSourceStack> ctx) {
-        Player p = RadahnCommand.player(plugin, ctx);
-        Arena a = arena(ctx, p);
-        if (a == null) return 0;
-        String list = a.sturdy().stream().map(m -> m.getKey().getKey()).sorted().collect(Collectors.joining(", "));
-        msg(p, "arena.block-list", a, Placeholder.unparsed("blocks", list.isEmpty() ? "-" : list));
-        return Command.SINGLE_SUCCESS;
+        String name = StringArgumentType.getString(ctx, "name");
+        return asPlayer(ctx, p -> {
+            Arena a = arena(name, p);
+            if (a == null) return;
+            String list = a.sturdy().stream().map(m -> m.getKey().getKey()).sorted().collect(Collectors.joining(", "));
+            msg(p, "arena.block-list", a, Placeholder.unparsed("blocks", list.isEmpty() ? "-" : list));
+        });
     }
 
     // --- handlers ----------------------------------------------------------
 
     private int wand(CommandContext<CommandSourceStack> ctx) {
-        Player p = RadahnCommand.player(plugin, ctx);
-        if (p == null) return 0;
-        p.getInventory().addItem(plugin.setup().wand());
-        plugin.messages().send(p, "wand.given");
-        return Command.SINGLE_SUCCESS;
+        return asPlayer(ctx, p -> {
+            p.getInventory().addItem(plugin.setup().wand());
+            plugin.messages().send(p, "wand.given");
+        });
     }
 
     private int corner(CommandContext<CommandSourceStack> ctx, int which) {
-        Player p = RadahnCommand.player(plugin, ctx);
-        if (p == null) return 0;
-        plugin.setup().setCorner(p, which, p.getLocation());
-        plugin.outlines().flash(p);
-        return Command.SINGLE_SUCCESS;
+        return asPlayer(ctx, p -> {
+            plugin.setup().setCorner(p, which, p.getLocation());
+            plugin.outlines().flash(p);
+        });
     }
 
     private int adminMode(CommandContext<CommandSourceStack> ctx) {
-        Player p = RadahnCommand.player(plugin, ctx);
-        if (p == null) return 0;
-        boolean on = plugin.outlines().toggle(p);
-        plugin.messages().send(p, on ? "admin.on" : "admin.off");
-        return Command.SINGLE_SUCCESS;
+        return asPlayer(ctx, p -> {
+            boolean on = plugin.outlines().toggle(p);
+            plugin.messages().send(p, on ? "admin.on" : "admin.off");
+        });
     }
 
     private int list(CommandContext<CommandSourceStack> ctx) {
@@ -299,19 +298,18 @@ final class ArenaCommands {
     }
 
     private int create(CommandContext<CommandSourceStack> ctx) {
-        Player p = RadahnCommand.player(plugin, ctx);
-        if (p == null) return 0;
         String name = StringArgumentType.getString(ctx, "name").toLowerCase(Locale.ROOT);
-        if (plugin.arenas().get(name).isPresent()) {
-            plugin.messages().send(p, "arena.exists", Placeholder.unparsed("arena", name));
-            sound(p, false);
-            return 0;
-        }
-        Arena a = plugin.arenas().create(name, p.getWorld().getName());
-        var sel = plugin.setup().selection(p);
-        if (sel.complete() && sel.first().getWorld().equals(p.getWorld())) a.zone(Cuboid.of(sel.first(), sel.second()));
-        saved(p, a, "arena.created", Placeholder.unparsed("world", p.getWorld().getName()));
-        return Command.SINGLE_SUCCESS;
+        return asPlayer(ctx, p -> {
+            if (plugin.arenas().get(name).isPresent()) {
+                plugin.messages().send(p, "arena.exists", Placeholder.unparsed("arena", name));
+                sound(p, false);
+                return;
+            }
+            Arena a = plugin.arenas().create(name, p.getWorld().getName());
+            var sel = plugin.setup().selection(p);
+            if (sel.complete() && sel.first().getWorld().equals(p.getWorld())) a.zone(Cuboid.of(sel.first(), sel.second()));
+            saved(p, a, "arena.created", Placeholder.unparsed("world", p.getWorld().getName()));
+        });
     }
 
     private void snapshot(Player p, Arena a) {
@@ -443,9 +441,7 @@ final class ArenaCommands {
         });
     }
 
-    private Arena arena(CommandContext<CommandSourceStack> ctx, Player p) {
-        if (p == null) return null;
-        String name = StringArgumentType.getString(ctx, "name");
+    private Arena arena(String name, Player p) {
         var arena = plugin.arenas().get(name);
         if (arena.isEmpty()) {
             plugin.messages().send(p, "arena.unknown", Placeholder.unparsed("arena", name));
@@ -455,22 +451,44 @@ final class ArenaCommands {
         return arena.get();
     }
 
-    private String part(CommandContext<CommandSourceStack> ctx, Player p, Arena a) {
-        String part = StringArgumentType.getString(ctx, "part").toLowerCase(Locale.ROOT);
+    private String part(String raw, Player p, Arena a) {
+        String part = raw.toLowerCase(Locale.ROOT);
         if (PARTS.contains(part)) return part;
         fail(p, "arena.unknown-part", a, Placeholder.unparsed("part", part));
         return null;
     }
 
+    /** Setup can't change under a running festival or a reset. */
+    private boolean ready(Player p, Arena a) {
+        if (a.status() == Arena.Status.READY) return true;
+        fail(p, "arena.busy", a);
+        return false;
+    }
+
+    /** Runs {@code body} on the executing player's own thread, so /execute as works on Folia. */
+    private int asPlayer(CommandContext<CommandSourceStack> ctx, Consumer<Player> body) {
+        Player p = RadahnCommand.player(plugin, ctx);
+        if (p == null) return 0;
+        plugin.tasks().entity(p, () -> body.accept(p));
+        return Command.SINGLE_SUCCESS;
+    }
+
     /** /radahn arena &lt;sub&gt; &lt;name&gt; for a player, with the arena already looked up. */
     private ArgumentBuilder<CommandSourceStack, ?> named(String sub, BiConsumer<Player, Arena> action) {
         return literal(sub).then(arenaArg().executes(ctx -> {
-            Player p = RadahnCommand.player(plugin, ctx);
-            Arena a = arena(ctx, p);
-            if (a == null) return 0;
-            action.accept(p, a);
-            return Command.SINGLE_SUCCESS;
+            String name = StringArgumentType.getString(ctx, "name");
+            return asPlayer(ctx, p -> {
+                Arena a = arena(name, p);
+                if (a != null) action.accept(p, a);
+            });
         }));
+    }
+
+    /** Like {@link #named} but only while the arena is idle. */
+    private ArgumentBuilder<CommandSourceStack, ?> mutating(String sub, BiConsumer<Player, Arena> action) {
+        return named(sub, (p, a) -> {
+            if (ready(p, a)) action.accept(p, a);
+        });
     }
 
     SuggestionProvider<CommandSourceStack> arenaNames() {
