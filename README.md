@@ -13,6 +13,8 @@ Everyone else watches from the stands.
 - Simple arena setup with a clickable checklist after every step. Zone, NoLeaveZone and stands can each be a **box or a circle**
 - Particle outlines for admins (boxes and circles), shown for a few seconds after every setup command
 - NoLeaveZone that bounces players back and mirrors ender pearls off its walls, flat or round
+- Outsiders are kept out of the pit while a festival runs, and only fighters can hurt fighters
+- Sturdy blocks per arena (`/radahn arena block <name> add` with the block in hand, barriers always count): unbreakable during a festival and pearls bounce off them
 - Stands zone for spectators: spyglass, no damage, every command locked except `/leave`
 - Cinematics on smooth display-entity transforms: sky pull in a spiral of light, names written in one by one, glowing chains that grow out of the ground, a blast that throws them off
 - Deaths: Radahn's greatsword falls as a meteor of light onto a copy of the body (Mannequin with their skin), with a shockwave, screen shake, astral shards and blue fire, and a floating name. Anyone who leaves or disconnects mid-fight is dragged under by chains of light
