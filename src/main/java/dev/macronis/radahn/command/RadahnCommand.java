@@ -26,6 +26,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.Predicate;
+import java.util.logging.Level;
 
 import static io.papermc.paper.command.brigadier.Commands.argument;
 import static io.papermc.paper.command.brigadier.Commands.literal;
@@ -326,7 +327,7 @@ public final class RadahnCommand {
 
     private int menu(CommandContext<CommandSourceStack> ctx) {
         if (!(ctx.getSource().getExecutor() instanceof Player player)) return help(ctx);
-        FestivalMenu.open(plugin, player);
+        plugin.tasks().entity(player, () -> FestivalMenu.open(plugin, player));
         return Command.SINGLE_SUCCESS;
     }
 
@@ -339,12 +340,14 @@ public final class RadahnCommand {
         Player player = player(ctx);
         if (player == null) return 0;
 
-        var profile = plugin.profiles().get(player);
-        if (profile == null) {
-            plugin.messages().send(player, "keys.loading");
-            return 0;
-        }
-        plugin.messages().send(player, "keys.balance", Placeholder.unparsed("keys", String.valueOf(profile.keys())));
+        plugin.tasks().entity(player, () -> {
+            var profile = plugin.profiles().get(player);
+            if (profile == null) {
+                plugin.messages().send(player, "keys.loading");
+                return;
+            }
+            plugin.messages().send(player, "keys.balance", Placeholder.unparsed("keys", String.valueOf(profile.keys())));
+        });
         return Command.SINGLE_SUCCESS;
     }
 
@@ -402,8 +405,14 @@ public final class RadahnCommand {
     }
 
     private int reload(CommandContext<CommandSourceStack> ctx) {
-        plugin.reloadSettings();
-        plugin.messages().send(ctx.getSource().getSender(), "reloaded");
+        CommandSender sender = ctx.getSource().getSender();
+        plugin.reloadSettingsAsync().whenComplete((ok, error) -> {
+            if (error != null) plugin.getLogger().log(Level.WARNING, "Reload failed", error);
+            String key = error == null ? "reloaded" : "reload-failed";
+            Runnable reply = () -> plugin.messages().send(sender, key);
+            if (sender instanceof Player p) plugin.tasks().entity(p, reply);
+            else plugin.tasks().global(reply);
+        });
         return Command.SINGLE_SUCCESS;
     }
 
