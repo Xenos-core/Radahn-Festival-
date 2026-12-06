@@ -3,6 +3,7 @@ package dev.macronis.radahn.spectate;
 import dev.macronis.radahn.RadahnFestival;
 import dev.macronis.radahn.arena.Arena;
 import dev.macronis.radahn.arena.Spot;
+import dev.macronis.radahn.festival.Phase;
 import dev.macronis.radahn.session.PlayerStash;
 import dev.macronis.radahn.session.Role;
 import dev.macronis.radahn.session.Sessions;
@@ -27,7 +28,7 @@ import java.util.concurrent.ThreadLocalRandom;
  */
 public final class SpectatorService {
 
-    public enum WatchResult { OK, ALREADY_IN, NO_STANDS, BANNED }
+    public enum WatchResult { OK, ALREADY_IN, NO_STANDS, BANNED, NOT_LIVE }
 
     private final RadahnFestival plugin;
     private final Sessions sessions;
@@ -42,6 +43,11 @@ public final class SpectatorService {
     /** Call on the player's thread. */
     public WatchResult watch(Player player, Arena arena) {
         if (arena.stands() == null || arena.standSpawns().isEmpty()) return WatchResult.NO_STANDS;
+        if (!live(arena)) {
+            // replied here so callers that don't know NOT_LIVE still say something
+            plugin.messages().send(player, "watch.not-live");
+            return WatchResult.NOT_LIVE;
+        }
         var profile = plugin.profiles().get(player);
         if (profile != null && profile.banned()) return WatchResult.BANNED;
         if (plugin.festivals().queued(player.getUniqueId())) return WatchResult.ALREADY_IN;
@@ -59,7 +65,7 @@ public final class SpectatorService {
         prepare(player);
         entry.releasing(true);
         player.teleportAsync(target, PlayerTeleportEvent.TeleportCause.PLUGIN)
-                .thenAccept(ok -> entry.releasing(false));
+                .whenComplete((ok, err) -> entry.releasing(false));
         return WatchResult.OK;
     }
 
@@ -108,7 +114,7 @@ public final class SpectatorService {
         Location target = randomSpawn(entry.arena());
         if (target != null && !entry.arena().inStands(player.getLocation())) {
             entry.releasing(true);
-            player.teleportAsync(target, PlayerTeleportEvent.TeleportCause.PLUGIN).thenAccept(ok -> entry.releasing(false));
+            player.teleportAsync(target, PlayerTeleportEvent.TeleportCause.PLUGIN).whenComplete((ok, err) -> entry.releasing(false));
         }
         plugin.messages().send(player, "watch.eliminated");
     }
@@ -119,8 +125,14 @@ public final class SpectatorService {
     }
 
     public Location randomSpawnIn(List<Spot> spots) {
-        if (spots.isEmpty()) return null;
-        return spots.get(ThreadLocalRandom.current().nextInt(spots.size())).toLocation();
+        List<Spot> snapshot = List.copyOf(spots);
+        if (snapshot.isEmpty()) return null;
+        return snapshot.get(ThreadLocalRandom.current().nextInt(snapshot.size())).toLocation();
+    }
+
+    private boolean live(Arena arena) {
+        var f = plugin.festivals().current();
+        return f != null && f.arena() == arena && f.phase() != Phase.ENDING;
     }
 
     public boolean isSpyglass(ItemStack item) {
