@@ -22,6 +22,9 @@ import org.joml.Vector3f;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Lifted into the air inside a turning halo of shards, five judgments of light,
@@ -36,6 +39,7 @@ public final class BanRitual {
     private static final int HALO = 10;
 
     private final RadahnFestival plugin;
+    private final Set<UUID> floating = ConcurrentHashMap.newKeySet();
 
     public BanRitual(RadahnFestival plugin) {
         this.plugin = plugin;
@@ -45,6 +49,7 @@ public final class BanRitual {
     public void play(Player p, Runnable after) {
         Location hover = p.getLocation().add(0, 1.6, 0);
         hover.setPitch(0);
+        floating.add(p.getUniqueId());
         p.setGravity(false);
         stage(hover, p.getName());
 
@@ -63,10 +68,15 @@ public final class BanRitual {
             }
             if (t[0] >= END) {
                 task.cancel();
-                p.setGravity(true);
+                land(p);
                 after.run();
             }
-        });
+        }, () -> land(p));
+    }
+
+    /** Gives gravity back if they're mid-ritual. Player thread. */
+    public void land(Player p) {
+        if (floating.remove(p.getUniqueId())) p.setGravity(true);
     }
 
     private void stage(Location hover, String name) {

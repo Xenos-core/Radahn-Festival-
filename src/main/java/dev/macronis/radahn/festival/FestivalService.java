@@ -247,7 +247,10 @@ public final class FestivalService {
             if (p == null || spawn == null) continue;
             f.alive().add(p.getUniqueId());
             names.add(p.getName());
-            plugin.tasks().entity(p, () -> enter(f, p, spawn));
+            UUID id = p.getUniqueId();
+            plugin.tasks().entity(p, () -> enter(f, p, spawn), () -> eliminate(id, null, Cause.QUIT));
+            // already gone and their quit didn't see them as alive yet
+            if (!p.isConnected()) eliminate(id, null, Cause.QUIT);
         }
 
         broadcast("festival.gathering", Placeholder.unparsed("count", String.valueOf(names.size())));
@@ -429,24 +432,29 @@ public final class FestivalService {
 
     /** Logged off mid-fight. Their stuff drops, the stash file brings them home next login. */
     public void quit(Player p) {
-        Festival f = current;
-        if (f == null) return;
         UUID id = p.getUniqueId();
-
-        if (f.phase() == Phase.QUEUE) {
+        chains.release(id, false);
+        ritual.land(p);
+        Festival f = current;
+        if (f != null && f.phase() == Phase.QUEUE) {
             leaveQueue(id);
             return;
         }
         Sessions.Entry entry = sessions.get(p);
-        if (entry == null || entry.role() != Role.FIGHTER) return;
-
-        sessions.remove(id);
+        boolean fighter = entry != null && entry.role() == Role.FIGHTER;
+        if (fighter) {
+            entry.cancelLift();
+            sessions.remove(entry);
+        }
+        if (f == null) return;
         // the winner walking off mid-loot keeps their stuff, the clock notices they're gone and wraps up
         if (f.phase() == Phase.LOOTING) return;
         if (f.isAlive(id)) {
-            // the chains drag a copy of them under, the real one is already gone
-            deaths.rip(p);
-            dropEverything(p);
+            if (fighter) {
+                // the chains drag a copy of them under, the real one is already gone
+                deaths.rip(p);
+                dropEverything(p);
+            }
             eliminate(id, null, Cause.QUIT);
         }
     }
@@ -568,7 +576,7 @@ public final class FestivalService {
             plugin.tasks().entity(p, () -> {
                 if (entry.role() == Role.SPECTATOR) plugin.spectators().leave(p);
                 else sendHome(p);
-            });
+            }, () -> sessions.remove(entry));
         }
 
         Arena arena = f.arena();
