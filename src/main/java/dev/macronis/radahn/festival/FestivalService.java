@@ -297,12 +297,13 @@ public final class FestivalService {
         p.setFireTicks(0);
 
         entry.releasing(true);
-        pull.pull(p, spawn, plugin.settings().cinematics().liftTicks(), () -> {
+        entry.lift(pull.pull(p, spawn, plugin.settings().cinematics().liftTicks(), () -> sessions.get(p) == entry, () -> {
+            entry.lift(null);
             entry.releasing(false);
             if (current == f && f.isAlive(p.getUniqueId()) && !f.phase().equals(Phase.FIGHTING)) {
                 chains.bind(p, plugin.settings().cinematics().chains());
             }
-        });
+        }));
     }
 
     private void tickCountdown(Festival f) {
@@ -412,6 +413,7 @@ public final class FestivalService {
         if (entry == null || p.isDead()) return false;
 
         entry.releasing(true);
+        entry.cancelLift();
         chains.release(id, false);
         ritual.play(p, () -> {
             if (entry.role() == Role.FIGHTER) {
@@ -579,7 +581,9 @@ public final class FestivalService {
     /** Fighter going home with whatever they're holding. Player thread. */
     public void sendHome(Player p) {
         Sessions.Entry entry = sessions.remove(p.getUniqueId());
-        if (entry == null || entry.stash() == null) return;
+        if (entry == null) return;
+        entry.cancelLift();
+        if (entry.stash() == null) return;
         entry.releasing(true);
         if (p.isDead()) return; // respawn will route them, stash file stays for safety
         for (var rider : p.getPassengers()) {
@@ -601,6 +605,9 @@ public final class FestivalService {
             signingTask = null;
         }
         chains.clear();
+        for (Sessions.Entry entry : sessions.all()) {
+            if (entry.arena() == f.arena()) entry.cancelLift();
+        }
         if (clock != null) {
             clock.cancel();
             clock = null;

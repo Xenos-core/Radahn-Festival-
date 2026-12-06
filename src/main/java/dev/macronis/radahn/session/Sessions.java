@@ -1,6 +1,7 @@
 package dev.macronis.radahn.session;
 
 import dev.macronis.radahn.arena.Arena;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.entity.Player;
 
 import java.util.Collection;
@@ -21,6 +22,7 @@ public final class Sessions {
         private volatile PlayerStash stash;
         /** Set while we move them ourselves, so our own listeners don't fight us. */
         private volatile boolean releasing;
+        private volatile ScheduledTask lift;
 
         Entry(UUID uuid, Arena arena, Role role, PlayerStash stash) {
             this.uuid = uuid;
@@ -38,6 +40,14 @@ public final class Sessions {
         public void role(Role role) { this.role = role; }
         public void stash(PlayerStash stash) { this.stash = stash; }
         public void releasing(boolean releasing) { this.releasing = releasing; }
+        public void lift(ScheduledTask lift) { this.lift = lift; }
+
+        /** Stops the sky pull if they're still being lifted. */
+        public void cancelLift() {
+            ScheduledTask t = lift;
+            lift = null;
+            if (t != null) t.cancel();
+        }
     }
 
     private final Map<UUID, Entry> entries = new ConcurrentHashMap<>();
@@ -67,6 +77,11 @@ public final class Sessions {
 
     public Entry remove(UUID uuid) {
         return entries.remove(uuid);
+    }
+
+    /** Removes this exact entry, not a newer one for the same player. */
+    public boolean remove(Entry entry) {
+        return entries.remove(entry.uuid, entry);
     }
 
     public Collection<Entry> all() {

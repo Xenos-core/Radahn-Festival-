@@ -3,6 +3,7 @@ package dev.macronis.radahn.festival.cinematic;
 import dev.macronis.radahn.RadahnFestival;
 import dev.macronis.radahn.festival.cinematic.stage.Impact;
 import dev.macronis.radahn.festival.cinematic.stage.Stage;
+import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
@@ -11,6 +12,8 @@ import org.bukkit.event.player.PlayerTeleportEvent;
 import org.bukkit.potion.PotionEffect;
 import org.bukkit.potion.PotionEffectType;
 import org.bukkit.util.Vector;
+
+import java.util.function.BooleanSupplier;
 
 /**
  * The sky takes them: a slow lift inside a spiral of light, the world goes dark,
@@ -26,6 +29,11 @@ public final class SkyPull {
 
     /** Player thread. {@code landed} runs on the player's thread once they're in the arena. */
     public void pull(Player p, Location dest, int liftTicks, Runnable landed) {
+        pull(p, dest, liftTicks, () -> true, landed);
+    }
+
+    /** Same, but nothing happens after the lift once {@code still} turns false. Cancel the returned task to stop it. */
+    public ScheduledTask pull(Player p, Location dest, int liftTicks, BooleanSupplier still, Runnable landed) {
         p.addPotionEffect(new PotionEffect(PotionEffectType.LEVITATION, liftTicks + 5, 1, false, false, false));
         p.setVelocity(new Vector(0, 0.45, 0));
         p.playSound(p, Sound.BLOCK_BEACON_ACTIVATE, 1f, 0.7f);
@@ -33,7 +41,7 @@ public final class SkyPull {
         var pal = plugin.messages().palette();
 
         int[] ticks = {0};
-        plugin.tasks().entityTimer(p, 1, 1, task -> {
+        return plugin.tasks().entityTimer(p, 1, 1, task -> {
             ticks[0]++;
             Location at = p.getLocation();
             // two strands of light winding up around them
@@ -49,17 +57,18 @@ public final class SkyPull {
             }
             if (ticks[0] < liftTicks) return;
             task.cancel();
-            black(p, dest, landed);
+            if (still.getAsBoolean()) black(p, dest, still, landed);
         });
     }
 
-    private void black(Player p, Location dest, Runnable landed) {
+    private void black(Player p, Location dest, BooleanSupplier still, Runnable landed) {
         p.removePotionEffect(PotionEffectType.LEVITATION);
         p.addPotionEffect(new PotionEffect(PotionEffectType.BLINDNESS, 50, 0, false, false, false));
         p.playSound(p, Sound.BLOCK_PORTAL_TRAVEL, 0.25f, 1.6f);
         p.setFallDistance(0);
         p.teleportAsync(dest, PlayerTeleportEvent.TeleportCause.PLUGIN).thenAccept(ok ->
                 plugin.tasks().entity(p, () -> {
+                    if (!still.getAsBoolean()) return;
                     p.setFallDistance(0);
                     p.playSound(p, Sound.BLOCK_RESPAWN_ANCHOR_SET_SPAWN, 1f, 0.7f);
                     land(p.getLocation());
