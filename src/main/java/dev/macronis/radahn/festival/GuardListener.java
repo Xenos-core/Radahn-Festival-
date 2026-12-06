@@ -10,6 +10,7 @@ import org.bukkit.Location;
 import org.bukkit.Particle;
 import org.bukkit.Sound;
 import org.bukkit.block.Block;
+import org.bukkit.block.BlockFace;
 import org.bukkit.entity.EnderPearl;
 import org.bukkit.entity.Entity;
 import org.bukkit.entity.Player;
@@ -190,14 +191,23 @@ public final class GuardListener implements Listener {
         if (arena == null || !sturdy(arena, hit)) return;
 
         event.setCancelled(true);
-        Vector n = event.getHitBlockFace().getDirection();
+        BlockFace face = event.getHitBlockFace();
+        Vector n = face.getDirection();
         Vector v = pearl.getVelocity();
         double dot = v.dot(n);
         if (dot < 0) v.subtract(n.clone().multiply(2 * dot));
         else v.add(n.clone().multiply(0.3)); // grazing hit, just push it off the face
-        pearl.setVelocity(v.multiply(0.85));
+        v.multiply(0.85);
 
         Location at = pearl.getLocation();
+        // out of bounce on a sturdy floor, it would hop there forever
+        if (v.lengthSquared() < 0.01 || face == BlockFace.UP && Math.abs(v.getY()) < 0.1) {
+            pearl.remove();
+            at.getWorld().spawnParticle(Particle.END_ROD, at, 8, 0.1, 0.1, 0.1, 0.05);
+            return;
+        }
+        pearl.setVelocity(v);
+
         at.getWorld().spawnParticle(Particle.END_ROD, at, 8, 0.1, 0.1, 0.1, 0.05);
         at.getWorld().spawnParticle(Particle.DUST_COLOR_TRANSITION, at, 6, 0.15, 0.15, 0.15, 0, plugin.messages().palette().fade(1f));
         at.getWorld().playSound(at, Sound.BLOCK_AMETHYST_BLOCK_RESONATE, 0.8f, 1.6f);
