@@ -38,7 +38,7 @@ public final class ProfileRepository {
 
     public Optional<FestivalProfile> findByName(String name) throws SQLException {
         try (Connection c = db.connection();
-             PreparedStatement ps = c.prepareStatement("SELECT " + COLUMNS + " FROM radahn_players WHERE name_lower = ? LIMIT 1")) {
+             PreparedStatement ps = c.prepareStatement("SELECT " + COLUMNS + " FROM radahn_players WHERE name_lower = ? ORDER BY last_seen DESC LIMIT 1")) {
             ps.setString(1, name.toLowerCase(Locale.ROOT));
             try (ResultSet rs = ps.executeQuery()) {
                 return rs.next() ? Optional.of(read(rs)) : Optional.empty();
@@ -50,12 +50,14 @@ public final class ProfileRepository {
     public FestivalProfile create(UUID uuid, String name, int startingKeys) throws SQLException {
         try (Connection c = db.connection();
              PreparedStatement ps = c.prepareStatement(
-                     "INSERT INTO radahn_players (uuid, name, name_lower, festival_keys, first_seen) VALUES (?, ?, ?, ?, ?)")) {
+                     "INSERT INTO radahn_players (uuid, name, name_lower, festival_keys, first_seen, last_seen) VALUES (?, ?, ?, ?, ?, ?)")) {
+            long now = System.currentTimeMillis();
             ps.setString(1, uuid.toString());
             ps.setString(2, name);
             ps.setString(3, name.toLowerCase(Locale.ROOT));
             ps.setInt(4, startingKeys);
-            ps.setLong(5, System.currentTimeMillis());
+            ps.setLong(5, now);
+            ps.setLong(6, now);
             ps.executeUpdate();
         }
         return new FestivalProfile(uuid, name, startingKeys, 0, 0, 0, 0, false, null);
@@ -65,7 +67,7 @@ public final class ProfileRepository {
         try (Connection c = db.connection();
              PreparedStatement ps = c.prepareStatement("""
                      UPDATE radahn_players SET name = ?, name_lower = ?, festival_keys = ?, wins = ?,
-                         kills = ?, deaths = ?, played = ?, banned = ?, ban_reason = ?
+                         kills = ?, deaths = ?, played = ?, banned = ?, ban_reason = ?, last_seen = ?
                      WHERE uuid = ?""")) {
             bindUpdate(ps, p);
             ps.executeUpdate();
@@ -77,7 +79,7 @@ public final class ProfileRepository {
         try (Connection c = db.connection();
              PreparedStatement ps = c.prepareStatement("""
                      UPDATE radahn_players SET name = ?, name_lower = ?, festival_keys = ?, wins = ?,
-                         kills = ?, deaths = ?, played = ?, banned = ?, ban_reason = ?
+                         kills = ?, deaths = ?, played = ?, banned = ?, ban_reason = ?, last_seen = ?
                      WHERE uuid = ?""")) {
             c.setAutoCommit(false);
             for (FestivalProfile p : profiles) {
@@ -94,10 +96,20 @@ public final class ProfileRepository {
     public boolean addKeysOffline(UUID uuid, int delta) throws SQLException {
         try (Connection c = db.connection();
              PreparedStatement ps = c.prepareStatement(
-                     "UPDATE radahn_players SET festival_keys = " + db.greatest() + "(festival_keys + ?, 0) WHERE uuid = ?")) {
+                     "UPDATE radahn_players SET festival_keys = " + db.greatest() + "(" + db.least()
+                             + "(festival_keys + ?, 2147483647), 0) WHERE uuid = ?")) {
             ps.setInt(1, delta);
             ps.setString(2, uuid.toString());
             return ps.executeUpdate() > 0;
+        }
+    }
+
+    public void seen(UUID uuid) throws SQLException {
+        try (Connection c = db.connection();
+             PreparedStatement ps = c.prepareStatement("UPDATE radahn_players SET last_seen = ? WHERE uuid = ?")) {
+            ps.setLong(1, System.currentTimeMillis());
+            ps.setString(2, uuid.toString());
+            ps.executeUpdate();
         }
     }
 
@@ -147,7 +159,8 @@ public final class ProfileRepository {
         ps.setInt(7, p.played());
         ps.setBoolean(8, p.banned());
         ps.setString(9, p.banReason());
-        ps.setString(10, p.uuid().toString());
+        ps.setLong(10, System.currentTimeMillis());
+        ps.setString(11, p.uuid().toString());
     }
 
     private static FestivalProfile read(ResultSet rs) throws SQLException {

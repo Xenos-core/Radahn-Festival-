@@ -69,7 +69,7 @@ public final class FestivalProfile {
 
     public int addKeys(int amount) {
         touch();
-        return keys.updateAndGet(k -> Math.max(0, k + amount));
+        return keys.updateAndGet(k -> (int) Math.clamp((long) k + amount, 0, Integer.MAX_VALUE));
     }
 
     public void setKeys(int amount) {

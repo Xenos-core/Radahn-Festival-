@@ -56,8 +56,10 @@ final class TestCommands {
             plugin.messages().send(ctx.getSource().getSender(), "players-only");
             return 0;
         }
-        p.sendActionBar(plugin.messages().get("test.running", Placeholder.unparsed("name", name)));
-        plugin.tasks().entity(p, () -> run.accept(p));
+        plugin.tasks().entity(p, () -> {
+            p.sendActionBar(plugin.messages().get("test.running", Placeholder.unparsed("name", name)));
+            run.accept(p);
+        });
         return Command.SINGLE_SUCCESS;
     }
 
@@ -68,7 +70,7 @@ final class TestCommands {
     // lifts you a few blocks and drops you back where you started
     private void skyPull(Player p) {
         Location home = p.getLocation();
-        fx().pull().pull(p, home, plugin.getConfig().getInt("cinematics.lift-ticks", 40), () -> {});
+        fx().pull().pull(p, home, plugin.settings().cinematics().liftTicks(), () -> {});
     }
 
     private void signing(Player p) {
@@ -79,7 +81,7 @@ final class TestCommands {
 
     // chained up for 3 seconds, then the blast
     private void chains(Player p) {
-        fx().chains().bind(p, plugin.getConfig().getInt("cinematics.chains", 4));
+        fx().chains().bind(p, plugin.settings().cinematics().chains());
         p.playSound(p, Sound.BLOCK_CHAIN_PLACE, 1f, 0.6f);
         plugin.tasks().entityLater(p, 60, () -> fx().chains().blast(p));
     }

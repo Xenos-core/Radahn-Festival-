@@ -26,6 +26,7 @@ import dev.macronis.radahn.storage.ProfileRepository;
 import dev.macronis.radahn.util.Tasks;
 import org.bukkit.plugin.java.JavaPlugin;
 
+import java.util.concurrent.CompletableFuture;
 import java.util.logging.Level;
 
 /**
@@ -37,8 +38,8 @@ public final class RadahnFestival extends JavaPlugin {
 
     private static RadahnFestival instance;
 
-    private FestivalConfig festivalConfig;
-    private Messages messages;
+    private volatile FestivalConfig festivalConfig;
+    private volatile Messages messages;
     private Tasks tasks;
     private Database database;
     private ProfileService profiles;
@@ -109,23 +110,28 @@ public final class RadahnFestival extends JavaPlugin {
 
     @Override
     public void onDisable() {
-        if (profiles != null) {
-            profiles.flush();
-        }
+        // festivals and stages first, they refund keys and may queue io for offline players
         if (festivals != null) {
             festivals.shutdown();
         }
         if (stages != null) {
             stages.shutdown();
         }
-        if (arenas != null) {
-            arenas.saveNow();
-        }
-        if (stashes != null) {
-            stashes.close();
+        if (profiles != null) {
+            profiles.stopAutosave();
         }
         if (tasks != null) {
             tasks.cancelAll();
+        }
+        if (arenas != null) {
+            arenas.saveNow();
+        }
+        // runs on this thread, so it still works with the io pool shut down
+        if (profiles != null) {
+            profiles.flush();
+        }
+        if (stashes != null) {
+            stashes.close();
         }
         if (database != null) {
             database.close();
@@ -137,6 +143,17 @@ public final class RadahnFestival extends JavaPlugin {
         reloadConfig();
         festivalConfig = FestivalConfig.load(getConfig());
         messages = Messages.load(this);
+    }
+
+    /** Reads the files on the io pool, then swaps both in. */
+    public CompletableFuture<Void> reloadSettingsAsync() {
+        return tasks.io(() -> {
+            reloadConfig();
+            FestivalConfig config = FestivalConfig.load(getConfig());
+            Messages loaded = Messages.load(this);
+            festivalConfig = config;
+            messages = loaded;
+        });
     }
 
     public FestivalConfig settings() {
