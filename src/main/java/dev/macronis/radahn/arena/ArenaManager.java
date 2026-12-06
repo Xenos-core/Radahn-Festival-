@@ -10,6 +10,7 @@ import org.bukkit.configuration.file.YamlConfiguration;
 import java.io.File;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.Collection;
@@ -35,6 +36,10 @@ public final class ArenaManager {
     private final Map<String, Arena> arenas = new ConcurrentHashMap<>();
     private final AtomicBoolean saveQueued = new AtomicBoolean();
     private final AtomicInteger rotation = new AtomicInteger();
+    // each serialized copy gets a version, a late debounced write never overwrites a newer one
+    private final Object versionLock = new Object();
+    private long version;
+    private long written;
 
     public ArenaManager(RadahnFestival plugin) {
         this.plugin = plugin;
@@ -126,14 +131,22 @@ public final class ArenaManager {
         // half a second is plenty to batch a burst of addspawn commands
         plugin.tasks().globalLater(10, () -> {
             saveQueued.set(false);
-            String data = serialize();
+            Stamped data = stamp();
             plugin.tasks().io(() -> write(data));
         });
     }
 
     /** Blocking write, used on shutdown. */
     public void saveNow() {
-        write(serialize());
+        write(stamp());
+    }
+
+    private record Stamped(long version, String data) {}
+
+    private Stamped stamp() {
+        synchronized (versionLock) {
+            return new Stamped(++version, serialize());
+        }
     }
 
     private String serialize() {
@@ -152,12 +165,18 @@ public final class ArenaManager {
         return yaml.saveToString();
     }
 
-    private synchronized void write(String data) {
+    private synchronized void write(Stamped stamped) {
+        if (stamped.version() <= written) return;
         try {
             // write to a temp file first so a crash mid-save can't eat the arenas
             File tmp = new File(file.getParentFile(), "arenas.yml.tmp");
-            Files.writeString(tmp.toPath(), data, StandardCharsets.UTF_8);
-            Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            Files.writeString(tmp.toPath(), stamped.data(), StandardCharsets.UTF_8);
+            try {
+                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+            } catch (AtomicMoveNotSupportedException e) {
+                Files.move(tmp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            }
+            written = stamped.version();
         } catch (IOException e) {
             plugin.getLogger().log(Level.SEVERE, "Couldn't save arenas.yml", e);
         }

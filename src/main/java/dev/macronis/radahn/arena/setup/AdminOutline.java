@@ -18,6 +18,8 @@ import org.bukkit.event.player.PlayerItemHeldEvent;
 import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.ItemStack;
 
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -43,6 +45,21 @@ public final class AdminOutline implements Listener {
     private static final int POSTS = 8;
 
     private record View(ScheduledTask task, long until) {}
+
+    /** One draw's worth of particles, shared by every shape in it. */
+    private static final class Pen {
+        final Player player;
+        final Location eye;
+        int left;
+
+        Pen(Player player) {
+            this.player = player;
+            this.eye = player.getLocation();
+            this.left = MAX_POINTS;
+        }
+    }
+
+    private record Part(Zone zone, Particle.DustOptions dust) {}
 
     private final RadahnFestival plugin;
     private final Map<UUID, View> viewers = new ConcurrentHashMap<>();
@@ -79,7 +96,8 @@ public final class AdminOutline implements Listener {
         ScheduledTask task = plugin.tasks().entityTimer(player, 1, 10, t -> {
             if (System.currentTimeMillis() > until) {
                 t.cancel();
-                viewers.remove(id);
+                // only our own view, a newer one may have replaced it
+                viewers.computeIfPresent(id, (k, v) -> v.task == t ? null : v);
                 return;
             }
             draw(player);
@@ -93,24 +111,45 @@ public final class AdminOutline implements Listener {
     }
 
     private void draw(Player player) {
-        Location eye = player.getLocation();
-        String world = eye.getWorld().getName();
+        Pen pen = new Pen(player);
+        String world = pen.eye.getWorld().getName();
         Palette pal = plugin.messages().palette();
 
+        drawSelection(pen);
+
+        var parts = new ArrayList<Part>();
         for (Arena arena : plugin.arenas().all()) {
             if (!world.equals(arena.world())) continue;
             Zone zone = arena.zone();
-            if (zone != null) {
-                if (zone.distanceSquared(eye.getX(), eye.getY(), eye.getZ()) > VIEW_SQ) continue;
-                shape(player, zone, pal.dust(pal.primary(), 1.3f));
-            }
-            if (arena.noLeave() != null) shape(player, arena.noLeave(), pal.dust(pal.secondary(), 1.3f));
-            if (arena.stands() != null) shape(player, arena.stands(), pal.dust(pal.good(), 1.2f));
-            for (Spot s : arena.spawns()) pillar(player, s, pal.dust(pal.soft(), 1.5f), 2.0);
-            for (Spot s : arena.standSpawns()) pillar(player, s, pal.dust(pal.accent(), 1.1f), 0.8);
+            if (zone != null && !near(pen, zone)) continue;
+            add(parts, pen, zone, pal.dust(pal.primary(), 1.3f));
+            add(parts, pen, arena.noLeave(), pal.dust(pal.secondary(), 1.3f));
+            add(parts, pen, arena.stands(), pal.dust(pal.good(), 1.2f));
+            for (Spot s : arena.spawns()) pillar(pen, s, pal.dust(pal.soft(), 1.5f), 2.0);
+            for (Spot s : arena.standSpawns()) pillar(pen, s, pal.dust(pal.accent(), 1.1f), 0.8);
         }
 
-        drawSelection(player);
+        double total = 0;
+        for (Part part : parts) total += length(part.zone());
+        double step = Math.max(0.5, total / Math.max(1, pen.left));
+        for (Part part : parts) shape(pen, part.zone(), part.dust(), step);
+    }
+
+    private static boolean near(Pen pen, Zone zone) {
+        return zone.distanceSquared(pen.eye.getX(), pen.eye.getY(), pen.eye.getZ()) <= VIEW_SQ;
+    }
+
+    private static void add(List<Part> parts, Pen pen, Zone zone, Particle.DustOptions dust) {
+        if (zone != null && zone.world().equals(pen.player.getWorld().getName()) && near(pen, zone)) {
+            parts.add(new Part(zone, dust));
+        }
+    }
+
+    private static double length(Zone zone) {
+        return switch (zone) {
+            case Cuboid c -> 4.0 * ((c.maxX() + 1 - c.minX()) + (c.maxY() + 1 - c.minY()) + (c.maxZ() + 1 - c.minZ()));
+            case Circle c -> c.circumference() * 3 + (c.maxY() + 1 - c.minY()) * POSTS;
+        };
     }
 
     /**
@@ -126,10 +165,10 @@ public final class AdminOutline implements Listener {
             boolean holding = holdsWand(player);
             if (!player.isOnline() || (!holding && System.currentTimeMillis() - selectionTouched.getOrDefault(id, 0L) > linger)) {
                 t.cancel();
-                selectionViews.remove(id);
+                selectionViews.remove(id, t);
                 return;
             }
-            if (!enabled(player)) drawSelection(player);
+            if (!enabled(player)) drawSelection(new Pen(player));
         });
         if (task != null) selectionViews.put(id, task);
     }
@@ -139,100 +178,96 @@ public final class AdminOutline implements Listener {
         return plugin.setup().isWand(inv.getItemInMainHand()) || plugin.setup().isWand(inv.getItemInOffHand());
     }
 
-    private void drawSelection(Player player) {
+    private void drawSelection(Pen pen) {
+        Player player = pen.player;
         var sel = plugin.setup().selection(player);
         String world = player.getWorld().getName();
         Palette pal = plugin.messages().palette();
         Location a = sel.first(), b = sel.second();
+        if (a != null && a.getWorld().getName().equals(world)) marker(pen, a, pal.dust(pal.primary(), 1.0f));
+        if (b != null && b.getWorld().getName().equals(world)) marker(pen, b, pal.dust(pal.secondary(), 1.0f));
         if (sel.complete() && a.getWorld().getName().equals(world)) {
-            box(player, Cuboid.of(a, b), SELECTION);
+            Cuboid box = Cuboid.of(a, b);
+            box(pen, box, SELECTION, Math.max(0.5, length(box) / Math.max(1, pen.left)));
         }
-        if (a != null && a.getWorld().getName().equals(world)) marker(player, a, pal.dust(pal.primary(), 1.0f));
-        if (b != null && b.getWorld().getName().equals(world)) marker(player, b, pal.dust(pal.secondary(), 1.0f));
     }
 
-    private void marker(Player player, Location at, Particle.DustOptions dust) {
+    private void marker(Pen pen, Location at, Particle.DustOptions dust) {
         int x = at.getBlockX(), y = at.getBlockY(), z = at.getBlockZ();
-        box(player, new Cuboid(at.getWorld().getName(), x, y, z, x, y, z), dust, 0.25);
+        box(pen, new Cuboid(at.getWorld().getName(), x, y, z, x, y, z), dust, 0.25);
     }
 
-    private void shape(Player player, Zone zone, Particle.DustOptions dust) {
-        if (!zone.world().equals(player.getWorld().getName())) return;
+    private void shape(Pen pen, Zone zone, Particle.DustOptions dust, double step) {
         switch (zone) {
-            case Cuboid c -> box(player, c, dust);
-            case Circle c -> circle(player, c, dust);
+            case Cuboid c -> box(pen, c, dust, step);
+            case Circle c -> circle(pen, c, dust, step);
         }
     }
 
-    private void circle(Player player, Circle c, Particle.DustOptions dust) {
-        Location eye = player.getLocation();
+    private void circle(Pen pen, Circle c, Particle.DustOptions dust, double step) {
         double y1 = c.minY(), y2 = c.maxY() + 1;
         double ring = c.circumference();
-        double height = (y2 - y1) * POSTS;
-        // one budget for both rings and the posts
-        double step = Math.max(0.5, (ring * 2 + height) / MAX_POINTS);
         int points = Math.max(16, (int) (ring / step));
         for (int i = 0; i < points; i++) {
             double a = Math.PI * 2 * i / points;
             double x = c.x() + Math.cos(a) * c.radius(), z = c.z() + Math.sin(a) * c.radius();
-            point(player, eye, x, y1, z, dust);
-            point(player, eye, x, y2, z, dust);
+            point(pen, x, y1, z, dust);
+            point(pen, x, y2, z, dust);
         }
         // a ring at your own height so the edge is visible from inside
-        double yFeet = Math.floor(eye.getY()) + 0.1;
+        double yFeet = Math.floor(pen.eye.getY()) + 0.1;
         if (yFeet > y1 + 1 && yFeet < y2 - 1) {
             for (int i = 0; i < points; i++) {
                 double a = Math.PI * 2 * i / points;
-                point(player, eye, c.x() + Math.cos(a) * c.radius(), yFeet, c.z() + Math.sin(a) * c.radius(), dust);
+                point(pen, c.x() + Math.cos(a) * c.radius(), yFeet, c.z() + Math.sin(a) * c.radius(), dust);
             }
         }
         for (int p = 0; p < POSTS; p++) {
             double a = Math.PI * 2 * p / POSTS;
-            line(player, eye, c.x() + Math.cos(a) * c.radius(), y1, c.z() + Math.sin(a) * c.radius(), 0, 1, 0, y2 - y1, step, dust);
+            line(pen, c.x() + Math.cos(a) * c.radius(), y1, c.z() + Math.sin(a) * c.radius(), 0, 1, 0, y2 - y1, step, dust);
         }
-        point(player, eye, c.x(), y1 + 0.2, c.z(), dust);
+        point(pen, c.x(), y1 + 0.2, c.z(), dust);
     }
 
-    private void box(Player player, Cuboid c, Particle.DustOptions dust) {
-        box(player, c, dust, 0);
-    }
-
-    private void box(Player player, Cuboid c, Particle.DustOptions dust, double fixedStep) {
+    private void box(Pen pen, Cuboid c, Particle.DustOptions dust, double step) {
         double x1 = c.minX(), y1 = c.minY(), z1 = c.minZ();
         double x2 = c.maxX() + 1, y2 = c.maxY() + 1, z2 = c.maxZ() + 1;
-
-        // spread a fixed budget of points over all 12 edges so huge arenas don't flood the client
-        double edges = 4 * ((x2 - x1) + (y2 - y1) + (z2 - z1));
-        double step = fixedStep > 0 ? fixedStep : Math.max(0.5, edges / MAX_POINTS);
-
-        Location eye = player.getLocation();
         double[][] corners = {{x1, z1}, {x2, z1}, {x1, z2}, {x2, z2}};
 
-        for (double[] cz : corners) line(player, eye, cz[0], y1, cz[1], 0, 1, 0, y2 - y1, step, dust);
+        for (double[] cz : corners) line(pen, cz[0], y1, cz[1], 0, 1, 0, y2 - y1, step, dust);
         for (double y : new double[]{y1, y2}) {
-            line(player, eye, x1, y, z1, 1, 0, 0, x2 - x1, step, dust);
-            line(player, eye, x1, y, z2, 1, 0, 0, x2 - x1, step, dust);
-            line(player, eye, x1, y, z1, 0, 0, 1, z2 - z1, step, dust);
-            line(player, eye, x2, y, z1, 0, 0, 1, z2 - z1, step, dust);
+            line(pen, x1, y, z1, 1, 0, 0, x2 - x1, step, dust);
+            line(pen, x1, y, z2, 1, 0, 0, x2 - x1, step, dust);
+            line(pen, x1, y, z1, 0, 0, 1, z2 - z1, step, dust);
+            line(pen, x2, y, z1, 0, 0, 1, z2 - z1, step, dust);
         }
     }
 
-    private void line(Player player, Location eye, double x, double y, double z,
+    private void line(Pen pen, double x, double y, double z,
                       int dx, int dy, int dz, double length, double step, Particle.DustOptions dust) {
-        for (double d = 0; d <= length; d += step) point(player, eye, x + dx * d, y + dy * d, z + dz * d, dust);
+        for (double d = 0; d <= length && pen.left > 0; d += step) point(pen, x + dx * d, y + dy * d, z + dz * d, dust);
     }
 
-    private void point(Player player, Location eye, double x, double y, double z, Particle.DustOptions dust) {
-        double ex = x - eye.getX(), ey = y - eye.getY(), ez = z - eye.getZ();
+    private void point(Pen pen, double x, double y, double z, Particle.DustOptions dust) {
+        if (pen.left <= 0) return;
+        double ex = x - pen.eye.getX(), ey = y - pen.eye.getY(), ez = z - pen.eye.getZ();
         if (ex * ex + ey * ey + ez * ez > VIEW_SQ) return;
-        player.spawnParticle(Particle.DUST, x, y, z, 1, 0, 0, 0, 0, dust);
+        pen.left--;
+        pen.player.spawnParticle(Particle.DUST, x, y, z, 1, 0, 0, 0, 0, dust);
     }
 
-    private void pillar(Player player, Spot s, Particle.DustOptions dust, double height) {
-        if (!s.world().equals(player.getWorld().getName()) || s.distanceSquared(player.getLocation()) > VIEW_SQ) return;
-        for (double h = 0; h <= height; h += 0.4) {
-            player.spawnParticle(Particle.DUST, s.x(), s.y() + h, s.z(), 1, 0, 0, 0, 0, dust);
-        }
+    private void pillar(Pen pen, Spot s, Particle.DustOptions dust, double height) {
+        if (!s.world().equals(pen.player.getWorld().getName()) || s.distanceSquared(pen.eye) > VIEW_SQ) return;
+        for (double h = 0; h <= height; h += 0.4) point(pen, s.x(), s.y() + h, s.z(), dust);
+    }
+
+    /** Stops every outline and selection view. For onDisable. */
+    public void shutdown() {
+        viewers.values().forEach(v -> v.task.cancel());
+        viewers.clear();
+        selectionViews.values().forEach(ScheduledTask::cancel);
+        selectionViews.clear();
+        selectionTouched.clear();
     }
 
     @EventHandler(ignoreCancelled = true)

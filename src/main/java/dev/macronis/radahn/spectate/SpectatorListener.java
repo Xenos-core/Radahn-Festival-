@@ -184,7 +184,7 @@ public final class SpectatorListener implements Listener {
             if (back != null) {
                 entry.releasing(true);
                 p.teleportAsync(back, PlayerTeleportEvent.TeleportCause.PLUGIN)
-                        .thenAccept(ok -> entry.releasing(false));
+                        .whenComplete((ok, err) -> entry.releasing(false));
             }
         }
     }

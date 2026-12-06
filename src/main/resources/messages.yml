@@ -157,6 +157,7 @@ watch:
   already: "<prefix><bad>You're already part of the festival."
   no-arena: "<prefix><bad>There's nothing to watch right now."
   no-stands: "<prefix><bad>That arena has no stands set up."
+  not-live: "<prefix><bad>There's no festival on in that arena right now."
   banned: "<prefix><bad>You're banned from the festival."
   not-in: "<prefix><bad>You're not in the festival."
   eliminated: "<prefix>You fell. Watch the rest from the stands, or <primary>/leave</primary>."

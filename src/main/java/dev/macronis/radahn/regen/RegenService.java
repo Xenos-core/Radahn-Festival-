@@ -4,6 +4,7 @@ import dev.macronis.radahn.RadahnFestival;
 import dev.macronis.radahn.arena.Arena;
 import dev.macronis.radahn.arena.Cuboid;
 import dev.macronis.radahn.arena.Zone;
+import dev.macronis.radahn.festival.Phase;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.Bukkit;
 import org.bukkit.Chunk;
@@ -29,10 +30,13 @@ import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
-import java.util.function.Function;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.BiFunction;
 import java.util.function.IntConsumer;
 import java.util.logging.Level;
 
@@ -50,6 +54,7 @@ public final class RegenService {
     private final RadahnFestival plugin;
     private final File dir;
     private final Map<String, SoftReference<Snapshot>> cache = new ConcurrentHashMap<>();
+    private final Set<ScheduledTask> timers = ConcurrentHashMap.newKeySet();
 
     public RegenService(RadahnFestival plugin) {
         this.plugin = plugin;
@@ -71,16 +76,19 @@ public final class RegenService {
         if (arena.zone() == null) return CompletableFuture.completedFuture(Result.NO_ZONE);
         // circles are saved as their bounding box, the restore only writes inside the circle
         Cuboid box = arena.zone().bounds();
-        if (arena.status() != Arena.Status.READY) return CompletableFuture.completedFuture(Result.BUSY);
         World world = Bukkit.getWorld(box.world());
         if (world == null) return CompletableFuture.completedFuture(Result.WORLD_MISSING);
+        if (!arena.claim(Arena.Status.READY, Arena.Status.RESETTING)) return CompletableFuture.completedFuture(Result.BUSY);
 
-        arena.status(Arena.Status.RESETTING);
         Map<Long, Slice> slices = new ConcurrentHashMap<>();
 
-        return pump(chunksOf(box), progress, key -> {
+        return pump(chunksOf(box), progress, (key, abort) -> {
             int cx = (int) (key >> 32), cz = (int) (long) key;
             var future = new CompletableFuture<Void>();
+            if (abort.get()) {
+                future.complete(null);
+                return future;
+            }
             Bukkit.getRegionScheduler().execute(plugin, world, cx, cz, () ->
                     world.getChunkAtAsync(cx, cz, true).thenAccept(chunk -> {
                         ChunkSnapshot snap = chunk.getChunkSnapshot(false, false, false);
@@ -108,7 +116,7 @@ public final class RegenService {
             plugin.getLogger().log(Level.SEVERE, "Snapshot of " + arena.name() + " failed", err);
             return Result.FAILED;
         }).whenComplete((r, err) -> {
-            arena.status(Arena.Status.READY);
+            arena.claim(Arena.Status.RESETTING, Arena.Status.READY);
             if (r == Result.OK) {
                 arena.snapshotted(true);
                 plugin.arenas().save();
@@ -143,11 +151,21 @@ public final class RegenService {
 
     // --- restore -----------------------------------------------------------
 
-    /** Puts the arena back to its snapshot and clears fight debris. */
+    /**
+     * Puts the arena back to its snapshot and clears fight debris. Takes a READY arena, or an
+     * IN_USE one whose festival is over (wrap-up), never one that's still being fought in.
+     */
     public CompletableFuture<Result> restore(Arena arena, IntConsumer progress) {
-        if (arena.status() == Arena.Status.RESETTING) return CompletableFuture.completedFuture(Result.BUSY);
-        if (!hasSnapshot(arena)) return CompletableFuture.completedFuture(Result.NO_SNAPSHOT);
-        arena.status(Arena.Status.RESETTING);
+        Arena.Status from = arena.status() == Arena.Status.IN_USE ? Arena.Status.IN_USE : Arena.Status.READY;
+        if (from == Arena.Status.IN_USE && !festivalOver(arena)) return CompletableFuture.completedFuture(Result.BUSY);
+        return restore(arena, from, progress);
+    }
+
+    /** Restores only if the arena is still {@code from}, which moves to RESETTING atomically. */
+    public CompletableFuture<Result> restore(Arena arena, Arena.Status from, IntConsumer progress) {
+        if (from == Arena.Status.RESETTING) return CompletableFuture.completedFuture(Result.BUSY);
+        if (!arena.snapshotted()) return CompletableFuture.completedFuture(Result.NO_SNAPSHOT);
+        if (!arena.claim(from, Arena.Status.RESETTING)) return CompletableFuture.completedFuture(Result.BUSY);
 
         return load(arena).thenCompose(snapshot -> {
             World world = Bukkit.getWorld(snapshot.box().world());
@@ -160,13 +178,14 @@ public final class RegenService {
             Zone mask = zone != null && zone.bounds().equals(snapshot.box()) ? zone : snapshot.box();
 
             return pump(new ArrayList<>(byKey.keySet()), progress,
-                    key -> restoreChunk(world, snapshot.box(), mask, byKey.get(key), budget))
+                    (key, abort) -> restoreChunk(world, snapshot.box(), mask, byKey.get(key), budget, abort))
                     .thenApply(v -> Result.OK);
         }).exceptionally(err -> {
             plugin.getLogger().log(Level.SEVERE, "Restoring " + arena.name() + " failed", err);
             return Result.FAILED;
         }).whenComplete((r, err) -> {
-            arena.status(Arena.Status.READY);
+            cache.remove(arena.name());
+            arena.claim(Arena.Status.RESETTING, Arena.Status.READY);
             if (r == Result.OK && arena.dirty()) {
                 arena.dirty(false);
                 plugin.arenas().save();
@@ -174,32 +193,52 @@ public final class RegenService {
         });
     }
 
-    private CompletableFuture<Void> restoreChunk(World world, Cuboid box, Zone mask, Slice slice, int budget) {
+    private boolean festivalOver(Arena arena) {
+        var festivals = plugin.festivals();
+        var f = festivals == null ? null : festivals.current();
+        return f == null || f.arena() != arena || f.phase() == Phase.ENDING;
+    }
+
+    private CompletableFuture<Void> restoreChunk(World world, Cuboid box, Zone mask, Slice slice, int budget, AtomicBoolean abort) {
         var future = new CompletableFuture<Void>();
         int cx = slice.chunkX(), cz = slice.chunkZ();
 
         Bukkit.getRegionScheduler().execute(plugin, world, cx, cz, () ->
                 world.getChunkAtAsync(cx, cz, true).thenAccept(chunk -> {
+                    if (abort.get()) {
+                        future.complete(null);
+                        return;
+                    }
                     chunk.addPluginChunkTicket(plugin);
                     var job = new ChunkJob(world, box, mask, slice, budget);
-                    plugin.tasks().chunkTimer(world, cx, cz, 1, task -> {
+                    ScheduledTask timer = plugin.tasks().chunkTimer(world, cx, cz, 1, task -> {
                         try {
+                            if (abort.get()) {
+                                end(task, chunk);
+                                future.complete(null);
+                                return;
+                            }
                             if (!job.step()) return;
-                            task.cancel();
                             sweep(chunk, mask);
-                            chunk.removePluginChunkTicket(plugin);
+                            end(task, chunk);
                             future.complete(null);
                         } catch (RuntimeException e) {
-                            task.cancel();
-                            chunk.removePluginChunkTicket(plugin);
+                            end(task, chunk);
                             future.completeExceptionally(e);
                         }
                     });
+                    if (timer != null) timers.add(timer);
                 }).exceptionally(err -> {
                     future.completeExceptionally(err);
                     return null;
                 }));
         return future;
+    }
+
+    private void end(ScheduledTask task, Chunk chunk) {
+        task.cancel();
+        timers.remove(task);
+        chunk.removePluginChunkTicket(plugin);
     }
 
     /** Walks one slice, a budget's worth per tick. */
@@ -275,9 +314,9 @@ public final class RegenService {
     /** Arenas that were mid-fight when the server went down get cleaned on the next start. */
     public void restoreDirty() {
         for (Arena arena : plugin.arenas().all()) {
-            if (!arena.dirty() || !hasSnapshot(arena)) continue;
+            if (!arena.dirty() || !arena.snapshotted()) continue;
             plugin.getLogger().info("Arena " + arena.name() + " wasn't reset last time, doing it now.");
-            restore(arena, pct -> {}).thenAccept(r ->
+            restore(arena, Arena.Status.READY, pct -> {}).thenAccept(r ->
                     plugin.getLogger().info("Arena " + arena.name() + " reset: " + r));
         }
     }
@@ -288,7 +327,8 @@ public final class RegenService {
      * Feeds chunk jobs out a few at a time from the global tick, so a 400-chunk arena
      * doesn't load and lock 400 chunks at once.
      */
-    private CompletableFuture<Void> pump(List<Long> keys, IntConsumer progress, Function<Long, CompletableFuture<Void>> job) {
+    private CompletableFuture<Void> pump(List<Long> keys, IntConsumer progress,
+                                         BiFunction<Long, AtomicBoolean, CompletableFuture<Void>> job) {
         var done = new CompletableFuture<Void>();
         if (keys.isEmpty()) {
             done.complete(null);
@@ -299,29 +339,34 @@ public final class RegenService {
         var inFlight = new AtomicInteger();
         var finished = new AtomicInteger();
         var lastReported = new AtomicInteger(-1);
+        // first chunk error stops the rest, done fails once every running job has let go
+        var abort = new AtomicBoolean();
+        var error = new AtomicReference<Throwable>();
         int[] next = {0};
 
-        plugin.tasks().globalTimer(1, 1, (ScheduledTask task) -> {
-            if (done.isDone()) {
+        ScheduledTask pumpTask = plugin.tasks().globalTimer(1, 1, (ScheduledTask task) -> {
+            if (done.isDone() || (abort.get() && inFlight.get() == 0)) {
                 task.cancel();
+                timers.remove(task);
+                if (abort.get()) done.completeExceptionally(error.get());
                 return;
             }
-            while (inFlight.get() < max && next[0] < keys.size()) {
+            while (!abort.get() && inFlight.get() < max && next[0] < keys.size()) {
                 inFlight.incrementAndGet();
-                job.apply(keys.get(next[0]++)).whenComplete((v, err) -> {
-                    inFlight.decrementAndGet();
-                    if (err != null) {
-                        done.completeExceptionally(err);
-                        return;
+                job.apply(keys.get(next[0]++), abort).whenComplete((v, err) -> {
+                    if (err != null && error.compareAndSet(null, err)) abort.set(true);
+                    if (!abort.get()) {
+                        int pct = finished.incrementAndGet() * 100 / keys.size();
+                        // report every 10%, not every chunk
+                        int bucket = pct / 10;
+                        if (lastReported.getAndAccumulate(bucket, Math::max) < bucket) progress.accept(pct);
+                        if (finished.get() == keys.size()) done.complete(null);
                     }
-                    int pct = finished.incrementAndGet() * 100 / keys.size();
-                    // report every 10%, not every chunk
-                    int bucket = pct / 10;
-                    if (lastReported.getAndAccumulate(bucket, Math::max) < bucket) progress.accept(pct);
-                    if (finished.get() == keys.size()) done.complete(null);
+                    if (inFlight.decrementAndGet() == 0 && abort.get()) done.completeExceptionally(error.get());
                 });
             }
         });
+        if (pumpTask != null) timers.add(pumpTask);
         return done;
     }
 
@@ -342,7 +387,16 @@ public final class RegenService {
 
     public void forget(Arena arena) {
         cache.remove(arena.name());
-        file(arena).delete();
+        File f = file(arena);
+        plugin.tasks().io(() -> {
+            f.delete();
+        });
+    }
+
+    /** Stops every running capture and restore. For onDisable. */
+    public void shutdown() {
+        for (ScheduledTask t : List.copyOf(timers)) t.cancel();
+        timers.clear();
     }
 
     private int parallel() {
