@@ -33,10 +33,13 @@ import org.bukkit.potion.PotionEffect;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 
@@ -64,6 +67,7 @@ public final class FestivalService {
     private ScheduledTask clock;
     private ScheduledTask signingTask;
     private volatile BossBar lootBar;
+    private final Set<Player> lootViewers = ConcurrentHashMap.newKeySet();
 
     public FestivalService(RadahnFestival plugin, Sessions sessions) {
         this.plugin = plugin;
@@ -206,10 +210,20 @@ public final class FestivalService {
     }
 
     private void fightBar(Festival f) {
-        String alive = String.valueOf(f.alive().size());
-        fighters(f, p -> p.sendActionBar(plugin.messages().get("festival.action-alive",
-                Placeholder.unparsed("alive", alive),
-                Placeholder.unparsed("kills", String.valueOf(f.kills(p.getUniqueId()))))));
+        List<UUID> ids;
+        synchronized (f.alive()) {
+            ids = List.copyOf(f.alive());
+        }
+        var alive = Placeholder.unparsed("alive", String.valueOf(ids.size()));
+        // only the kill count differs, so parse once per count rather than once per fighter
+        Map<Integer, Component> bars = new HashMap<>();
+        for (UUID id : ids) {
+            Player p = Bukkit.getPlayer(id);
+            if (p == null) continue;
+            Component bar = bars.computeIfAbsent(f.kills(id), k -> plugin.messages().get("festival.action-alive",
+                    alive, Placeholder.unparsed("kills", String.valueOf(k))));
+            plugin.tasks().entity(p, () -> p.sendActionBar(bar));
+        }
     }
 
     private void tickQueue(Festival f) {
@@ -518,7 +532,11 @@ public final class FestivalService {
         f.phase(Phase.LOOTING);
         f.secondsLeft(loot);
         lootBar = BossBar.bossBar(lootTitle(loot), 1f, BossBar.Color.BLUE, BossBar.Overlay.NOTCHED_10);
-        arenaPlayers(f, p -> p.showBossBar(lootBar));
+        BossBar bar = lootBar;
+        arenaPlayers(f, p -> {
+            lootViewers.add(p);
+            plugin.tasks().entity(p, () -> p.showBossBar(bar));
+        });
         Player champ = Bukkit.getPlayer(winner);
         if (champ != null) {
             Component title = plugin.messages().get("festival.victory-title");
@@ -554,7 +572,8 @@ public final class FestivalService {
         BossBar bar = lootBar;
         if (bar == null) return;
         lootBar = null;
-        for (Player p : Bukkit.getOnlinePlayers()) p.hideBossBar(bar);
+        for (Player p : List.copyOf(lootViewers)) plugin.tasks().entity(p, () -> p.hideBossBar(bar));
+        lootViewers.clear();
     }
 
     private void finish(Festival f) {
