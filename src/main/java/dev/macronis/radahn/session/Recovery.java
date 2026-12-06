@@ -37,11 +37,16 @@ public final class Recovery implements Listener {
         plugin.stashes().load(player.getUniqueId()).thenAccept(found -> found.ifPresent(stash ->
                 plugin.tasks().entity(player, () -> {
                     if (plugin.sessions().in(player)) return;
-                    stash.apply(player);
                     player.teleportAsync(stash.origin(), PlayerTeleportEvent.TeleportCause.PLUGIN).thenAccept(ok -> {
-                        if (ok) plugin.stashes().discard(player.getUniqueId());
+                        if (!ok) return;
+                        // only once they're really back, otherwise the file stays for next time
+                        plugin.tasks().entity(player, () -> {
+                            if (plugin.sessions().in(player)) return;
+                            stash.apply(player);
+                            plugin.stashes().discard(player.getUniqueId());
+                            plugin.messages().send(player, "watch.recovered");
+                        });
                     });
-                    plugin.messages().send(player, "watch.recovered");
                 })));
     }
 }
