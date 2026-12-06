@@ -6,12 +6,15 @@ import me.clip.placeholderapi.expansion.PlaceholderExpansion;
 import org.bukkit.OfflinePlayer;
 
 import java.util.Locale;
+import java.util.Set;
 
 /**
  * %radahn_keys%, %radahn_wins%, %radahn_kills%, %radahn_deaths%, %radahn_played%,
  * %radahn_phase%, %radahn_arena%, %radahn_players%, %radahn_time%
  */
 public final class RadahnExpansion extends PlaceholderExpansion {
+
+    private static final Set<String> STATS = Set.of("keys", "wins", "kills", "deaths", "played");
 
     private final RadahnFestival plugin;
 
@@ -34,16 +37,17 @@ public final class RadahnExpansion extends PlaceholderExpansion {
             case "time" -> { return f == null ? "0" : String.valueOf(f.secondsLeft()); }
             default -> { }
         }
+        String stat = params.toLowerCase(Locale.ROOT);
+        if (!STATS.contains(stat)) return null;
         if (player == null) return "";
         var profile = plugin.profiles().getOnline(player.getUniqueId()).orElse(null);
         if (profile == null) return "0";
-        return switch (params.toLowerCase(Locale.ROOT)) {
+        return switch (stat) {
             case "keys" -> String.valueOf(profile.keys());
             case "wins" -> String.valueOf(profile.wins());
             case "kills" -> String.valueOf(profile.kills());
             case "deaths" -> String.valueOf(profile.deaths());
-            case "played" -> String.valueOf(profile.played());
-            default -> null;
+            default -> String.valueOf(profile.played());
         };
     }
 }
