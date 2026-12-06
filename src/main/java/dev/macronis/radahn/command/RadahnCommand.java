@@ -300,18 +300,19 @@ public final class RadahnCommand {
     private CompletableFuture<Boolean> setBan(String name, boolean banned, String reason) {
         return plugin.profiles().lookup(name).thenApply(found -> {
             if (found.isEmpty()) return false;
-            var p = found.get();
-            if (banned) p.ban(reason);
-            else p.unban();
-            if (plugin.profiles().getOnline(p.uuid()).isEmpty()) {
-                try {
-                    plugin.profiles().repository().setBanOffline(p.uuid(), banned, reason);
-                } catch (SQLException e) {
-                    plugin.getLogger().warning("Couldn't save ban for " + name + ": " + e.getMessage());
-                    return false;
-                }
+            var uuid = found.get().uuid();
+            boolean online = plugin.profiles().editOnline(uuid, p -> {
+                if (banned) p.ban(reason);
+                else p.unban();
+                return true;
+            }).isPresent();
+            if (online) return true;
+            try {
+                return plugin.profiles().repository().setBanOffline(uuid, banned, reason);
+            } catch (SQLException e) {
+                plugin.getLogger().warning("Couldn't save ban for " + name + ": " + e.getMessage());
+                return false;
             }
-            return true;
         });
     }
 
@@ -377,7 +378,7 @@ public final class RadahnCommand {
             root.then(literal(edit.name().toLowerCase(Locale.ROOT))
                     .then(argument("player", StringArgumentType.word())
                             .suggests(onlinePlayers())
-                            .then(argument("amount", IntegerArgumentType.integer(min))
+                            .then(argument("amount", IntegerArgumentType.integer(min, 1_000_000))
                                     .executes(ctx -> editKeys(ctx, edit)))));
         }
         return root;

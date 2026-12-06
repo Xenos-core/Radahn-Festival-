@@ -43,9 +43,9 @@ public final class KeyService {
     }
 
     public void refund(UUID uuid) {
-        profiles.getOnline(uuid).ifPresentOrElse(
-                p -> p.addKeys(1),
-                () -> plugin.tasks().io(() -> offlineAdd(uuid, 1)));
+        if (profiles.editOnline(uuid, p -> p.addKeys(1)).isEmpty()) {
+            plugin.tasks().io(() -> offlineAdd(uuid, 1));
+        }
     }
 
     /** Must be called on the player's own thread, economy plugins aren't all thread safe. */
@@ -82,13 +82,19 @@ public final class KeyService {
             if (found.isEmpty()) return -1;
             FestivalProfile p = found.get();
 
-            if (profiles.getOnline(p.uuid()).isPresent()) {
-                return apply(p, edit, amount);
-            }
+            var online = profiles.editOnline(p.uuid(), live -> apply(live, edit, amount));
+            if (online.isPresent()) return online.get();
+
             // offline: the profile we got is a fresh db copy, write the change straight back
             int result = apply(p, edit, amount);
             try {
-                profiles.repository().setKeysOffline(p.uuid(), result);
+                var repo = profiles.repository();
+                boolean saved = switch (edit) {
+                    case GIVE -> repo.addKeysOffline(p.uuid(), amount);
+                    case TAKE -> repo.addKeysOffline(p.uuid(), -amount);
+                    case SET -> repo.setKeysOffline(p.uuid(), result);
+                };
+                if (!saved) return -1;
             } catch (SQLException e) {
                 plugin.getLogger().log(Level.WARNING, "Couldn't edit keys for " + name, e);
                 return -1;

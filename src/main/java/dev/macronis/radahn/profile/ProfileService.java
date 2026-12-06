@@ -2,6 +2,10 @@ package dev.macronis.radahn.profile;
 
 import dev.macronis.radahn.RadahnFestival;
 import dev.macronis.radahn.storage.ProfileRepository;
+import com.destroystokyo.paper.profile.PlayerProfile;
+import io.papermc.paper.connection.PlayerConfigurationConnection;
+import io.papermc.paper.connection.PlayerLoginConnection;
+import io.papermc.paper.event.connection.PlayerConnectionValidateLoginEvent;
 import io.papermc.paper.threadedregions.scheduler.ScheduledTask;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -20,6 +24,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import java.util.logging.Level;
 
 /**
@@ -32,6 +37,8 @@ public final class ProfileService implements Listener {
     private final RadahnFestival plugin;
     private final ProfileRepository repo;
     private final Map<UUID, FestivalProfile> online = new ConcurrentHashMap<>();
+    // set on quit, cleared on pre-login: a quit save only drops the profile if nobody came back since
+    private final Map<UUID, Object> quitting = new ConcurrentHashMap<>();
     private final ScheduledTask autosave;
 
     public ProfileService(RadahnFestival plugin, ProfileRepository repo) {
@@ -50,6 +57,19 @@ public final class ProfileService implements Listener {
         return Optional.ofNullable(online.get(uuid));
     }
 
+    /**
+     * Runs {@code change} on the cached profile, atomically with it being dropped on quit,
+     * so the quit save always sees the change. Empty if there's no cached profile.
+     */
+    public <T> Optional<T> editOnline(UUID uuid, Function<FestivalProfile, T> change) {
+        List<T> out = new ArrayList<>(1);
+        online.computeIfPresent(uuid, (k, p) -> {
+            out.add(change.apply(p));
+            return p;
+        });
+        return out.isEmpty() ? Optional.empty() : Optional.ofNullable(out.getFirst());
+    }
+
     /** Online cache first, database second. Completes on the io pool. */
     public CompletableFuture<Optional<FestivalProfile>> lookup(String name) {
         var player = plugin.getServer().getPlayerExact(name);
@@ -58,7 +78,7 @@ public final class ProfileService implements Listener {
         }
         return plugin.tasks().io(() -> {
             try {
-                return repo.findByName(name);
+                return repo.findByName(name).map(p -> online.getOrDefault(p.uuid(), p));
             } catch (SQLException e) {
                 plugin.getLogger().log(Level.WARNING, "Lookup failed for " + name, e);
                 return Optional.<FestivalProfile>empty();
@@ -77,14 +97,31 @@ public final class ProfileService implements Listener {
         if (event.getLoginResult() != AsyncPlayerPreLoginEvent.Result.ALLOWED) return;
 
         UUID uuid = event.getUniqueId();
+        quitting.remove(uuid);
         // they quit and came straight back, the old profile is still here
         if (online.containsKey(uuid)) return;
 
         try {
-            online.put(uuid, loadOrCreate(uuid, event.getName()));
+            online.putIfAbsent(uuid, loadOrCreate(uuid, event.getName()));
         } catch (SQLException e) {
             plugin.getLogger().log(Level.SEVERE, "Couldn't load festival data for " + event.getName(), e);
         }
+    }
+
+    // a later check (whitelist, ban, full server) turned them away after we loaded them
+    @EventHandler(priority = EventPriority.MONITOR)
+    public void onLoginDenied(PlayerConnectionValidateLoginEvent event) {
+        if (event.isAllowed()) return;
+        PlayerProfile who = switch (event.getConnection()) {
+            case PlayerLoginConnection c -> c.getAuthenticatedProfile();
+            case PlayerConfigurationConnection c -> c.getProfile();
+            default -> null;
+        };
+        if (who == null || who.getId() == null) return;
+        UUID uuid = who.getId();
+        if (plugin.getServer().getPlayer(uuid) != null) return;
+        FestivalProfile profile = online.get(uuid);
+        if (profile != null) release(uuid, profile);
     }
 
     @EventHandler(priority = EventPriority.LOWEST)
@@ -96,9 +133,14 @@ public final class ProfileService implements Listener {
             return;
         }
         // pre-login load failed, give it one more go in the background
+        UUID uuid = player.getUniqueId();
         plugin.tasks().io(() -> {
             try {
-                online.put(player.getUniqueId(), loadOrCreate(player.getUniqueId(), player.getName()));
+                FestivalProfile loaded = loadOrCreate(uuid, player.getName());
+                if (!player.isOnline()) return;
+                online.putIfAbsent(uuid, loaded);
+                // they left while we were loading, don't keep it around
+                if (!player.isOnline()) release(uuid, online.get(uuid));
             } catch (SQLException e) {
                 plugin.getLogger().log(Level.SEVERE, "Still can't load festival data for " + player.getName(), e);
             }
@@ -109,15 +151,27 @@ public final class ProfileService implements Listener {
     public void onQuit(PlayerQuitEvent event) {
         UUID uuid = event.getPlayer().getUniqueId();
         FestivalProfile profile = online.get(uuid);
+        if (profile != null) release(uuid, profile);
+    }
+
+    /** Saves and drops the profile, unless they logged back in meanwhile. */
+    private void release(UUID uuid, FestivalProfile profile) {
         if (profile == null) return;
+        Object marker = new Object();
+        quitting.put(uuid, marker);
 
         plugin.tasks().io(() -> {
             save(profile);
-            // only drop it if they didn't log back in while we were saving
-            if (plugin.getServer().getPlayer(uuid) == null && online.remove(uuid, profile)) {
-                // an admin may have edited them in the gap, catch that too
-                save(profile);
-            }
+            boolean[] dropped = {false};
+            online.computeIfPresent(uuid, (k, current) -> {
+                if (current != profile || plugin.getServer().getPlayer(k) != null) return current;
+                if (!quitting.remove(k, marker)) return current;
+                dropped[0] = true;
+                return null;
+            });
+            // an admin may have edited them in the gap, catch that too
+            if (dropped[0]) save(profile);
+            else quitting.remove(uuid, marker);
         });
     }
 
@@ -125,6 +179,7 @@ public final class ProfileService implements Listener {
         var existing = repo.find(uuid);
         if (existing.isPresent()) {
             existing.get().name(name);
+            repo.seen(uuid);
             return existing.get();
         }
         return repo.create(uuid, name, plugin.settings().keys().firstJoinFree());
