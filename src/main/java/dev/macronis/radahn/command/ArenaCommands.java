@@ -23,6 +23,7 @@ import net.kyori.adventure.text.event.HoverEvent;
 import net.kyori.adventure.text.minimessage.tag.resolver.Placeholder;
 import net.kyori.adventure.text.minimessage.tag.resolver.TagResolver;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.Sound;
 import org.bukkit.World;
 import org.bukkit.entity.Player;
@@ -32,6 +33,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.function.BiConsumer;
+import java.util.stream.Collectors;
 
 import static io.papermc.paper.command.brigadier.Commands.argument;
 import static io.papermc.paper.command.brigadier.Commands.literal;
@@ -44,6 +46,7 @@ import static io.papermc.paper.command.brigadier.Commands.literal;
  * cuboid &lt;name&gt; zone|noleave|stands            the box between your two corners
  * addspawn|removespawn|clearspawns &lt;name&gt;      entry points, where you stand
  * addstandspawn|removestandspawn &lt;name&gt;        spectator spawns, where you stand
+ * block &lt;name&gt; add|remove|list              block in hand can't be broken or pearled through during a festival
  * snapshot|reset &lt;name&gt;                        save the clean copy / put it back
  * status &lt;name&gt;                                the setup checklist, also shown after every setup command
  * list | tp | delete &lt;name&gt;
@@ -122,6 +125,11 @@ final class ArenaCommands {
             saved(p, a, "arena.standspawn-added", Placeholder.unparsed("count", String.valueOf(a.standSpawns().size())));
         }));
         arena.then(named("removestandspawn", (p, a) -> removeNearest(p, a, a.standSpawns(), "arena.standspawn-removed")));
+
+        arena.then(literal("block").then(arenaArg()
+                .then(literal("add").executes(ctx -> sturdy(ctx, true)))
+                .then(literal("remove").executes(ctx -> sturdy(ctx, false)))
+                .then(literal("list").executes(this::sturdyList))));
 
         root.then(arena);
     }
@@ -215,6 +223,36 @@ final class ArenaCommands {
             a.part(part, shape);
         }
         saved(p, a, "arena.zone-set", partName, shapeTag(shape));
+    }
+
+    // --- sturdy blocks ------------------------------------------------------
+
+    private int sturdy(CommandContext<CommandSourceStack> ctx, boolean add) {
+        Player p = RadahnCommand.player(plugin, ctx);
+        Arena a = arena(ctx, p);
+        if (a == null) return 0;
+        Material type = p.getInventory().getItemInMainHand().getType();
+        if (type.isAir() || !type.isBlock()) {
+            fail(p, "arena.block-hold", a);
+            return 0;
+        }
+        TagResolver block = Placeholder.unparsed("block", type.getKey().getKey());
+        if (add ? !a.sturdy().add(type) : !a.sturdy().remove(type)) {
+            fail(p, add ? "arena.block-already" : "arena.block-missing", a, block);
+            return 0;
+        }
+        plugin.arenas().save();
+        ok(p, add ? "arena.block-added" : "arena.block-removed", a, block);
+        return Command.SINGLE_SUCCESS;
+    }
+
+    private int sturdyList(CommandContext<CommandSourceStack> ctx) {
+        Player p = RadahnCommand.player(plugin, ctx);
+        Arena a = arena(ctx, p);
+        if (a == null) return 0;
+        String list = a.sturdy().stream().map(m -> m.getKey().getKey()).sorted().collect(Collectors.joining(", "));
+        msg(p, "arena.block-list", a, Placeholder.unparsed("blocks", list.isEmpty() ? "-" : list));
+        return Command.SINGLE_SUCCESS;
     }
 
     // --- handlers ----------------------------------------------------------

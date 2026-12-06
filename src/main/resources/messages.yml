@@ -103,6 +103,12 @@ arena:
   no-zone: "<prefix><bad><soft><arena></soft> has no arena zone yet."
   snapshot-cleared: "<prefix><accent>The zone changed, so the old snapshot was dropped. Take a new one once it's clean."
   nothing-near: "<prefix><bad>Nothing within 3 blocks of you."
+  block-hold: "<prefix><bad>Hold the block you want in your main hand."
+  block-added: "<prefix><good><soft><block></soft> is sturdy in <soft><arena></soft></good> <muted>· can't be broken or pearled through during a festival"
+  block-removed: "<prefix><soft><block></soft> is a normal block again in <soft><arena></soft>."
+  block-already: "<prefix><bad><soft><block></soft> is already sturdy in <soft><arena></soft>."
+  block-missing: "<prefix><bad><soft><block></soft> isn't on <soft><arena></soft>'s list."
+  block-list: "<prefix>Sturdy in <soft><arena></soft> <muted>(barrier always counts)</muted> <muted>›</muted> <soft><blocks>"
   parts:
     zone: "arena zone"
     noleave: "NoLeaveZone"
@@ -217,6 +223,7 @@ festival:
   banished: "<prefix><soft><player></soft> was banished. <muted>(<left> left)"
   armor-taken: "<prefix>You took <soft><player></soft>'s armor."
   command-blocked: "<prefix><bad>That command is locked during the fight."
+  keep-out: "<prefix><bad>A festival is being fought there.</bad> <muted>/radahn watch to see it from the stands."
 
 test:
   running: "<muted>test</muted> <grad><name></grad>"

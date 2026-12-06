@@ -3,6 +3,7 @@ package dev.macronis.radahn.arena;
 import dev.macronis.radahn.RadahnFestival;
 import dev.macronis.radahn.config.FestivalConfig;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.file.YamlConfiguration;
 
@@ -108,6 +109,10 @@ public final class ArenaManager {
                 arena.dirty(s.getBoolean("dirty"));
                 s.getStringList("spawns").forEach(raw -> arena.spawns().add(Spot.parse(world, raw)));
                 s.getStringList("stand-spawns").forEach(raw -> arena.standSpawns().add(Spot.parse(world, raw)));
+                for (String raw : s.getStringList("sturdy-blocks")) {
+                    Material m = Material.matchMaterial(raw);
+                    if (m != null && m.isBlock()) arena.sturdy().add(m);
+                }
                 arenas.put(arena.name(), arena);
             } catch (RuntimeException e) {
                 plugin.getLogger().log(Level.WARNING, "Skipping broken arena '" + key + "' in arenas.yml", e);
@@ -142,6 +147,7 @@ public final class ArenaManager {
             if (a.dirty()) yaml.set(path + ".dirty", true);
             yaml.set(path + ".spawns", a.spawns().stream().map(Spot::serialize).toList());
             yaml.set(path + ".stand-spawns", a.standSpawns().stream().map(Spot::serialize).toList());
+            if (!a.sturdy().isEmpty()) yaml.set(path + ".sturdy-blocks", a.sturdy().stream().map(m -> m.getKey().toString()).sorted().toList());
         }
         return yaml.saveToString();
     }

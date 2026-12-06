@@ -1,9 +1,12 @@
 package dev.macronis.radahn.arena;
 
 import org.bukkit.Location;
+import org.bukkit.Material;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
@@ -21,6 +24,8 @@ public final class Arena {
     private volatile Zone stands;
     private final List<Spot> spawns = new CopyOnWriteArrayList<>();
     private final List<Spot> standSpawns = new CopyOnWriteArrayList<>();
+    // block types nobody can break or pearl through while a festival runs here
+    private final Set<Material> sturdy = ConcurrentHashMap.newKeySet();
     private volatile Status status = Status.READY;
     private volatile boolean snapshotted;
     // set while a fight is on, so a crash mid-festival still gets the arena cleaned on next boot
@@ -37,6 +42,12 @@ public final class Arena {
     public List<Spot> spawns() { return spawns; }
     public Zone stands() { return stands; }
     public List<Spot> standSpawns() { return standSpawns; }
+    public Set<Material> sturdy() { return sturdy; }
+
+    /** Barriers always count, plus whatever was added with /radahn arena block. */
+    public boolean isSturdy(Material type) {
+        return type == Material.BARRIER || sturdy.contains(type);
+    }
     public Status status() { return status; }
     public boolean snapshotted() { return snapshotted; }
     public boolean dirty() { return dirty; }

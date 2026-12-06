@@ -9,6 +9,7 @@ import dev.macronis.radahn.festival.cinematic.stage.Stages;
 import dev.macronis.radahn.hook.RadahnExpansion;
 import dev.macronis.radahn.menu.MenuListener;
 import dev.macronis.radahn.festival.FighterListener;
+import dev.macronis.radahn.festival.GuardListener;
 import dev.macronis.radahn.config.FestivalConfig;
 import dev.macronis.radahn.config.Messages;
 import dev.macronis.radahn.hook.VaultHook;
@@ -93,6 +94,7 @@ public final class RadahnFestival extends JavaPlugin {
         pm.registerEvents(outlines, this);
         pm.registerEvents(new SpectatorListener(this, sessions), this);
         pm.registerEvents(new FighterListener(this, sessions, festivals), this);
+        pm.registerEvents(new GuardListener(this, sessions, festivals), this);
         pm.registerEvents(new Recovery(this), this);
         pm.registerEvents(new MenuListener(), this);
         if (pm.isPluginEnabled("PlaceholderAPI")) {
