@@ -15,6 +15,7 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.logging.Level;
 import java.util.zip.GZIPInputStream;
@@ -40,15 +41,27 @@ public final class StashStore {
     }
 
     public void save(UUID uuid, PlayerStash stash) {
-        queue.execute(() -> write(uuid, stash));
+        submit(() -> write(uuid, stash));
     }
 
     public void discard(UUID uuid) {
-        queue.execute(() -> delete(uuid));
+        submit(() -> delete(uuid));
     }
 
     public CompletableFuture<Optional<PlayerStash>> load(UUID uuid) {
-        return CompletableFuture.supplyAsync(() -> read(uuid), queue);
+        try {
+            return CompletableFuture.supplyAsync(() -> read(uuid), queue);
+        } catch (RejectedExecutionException e) {
+            return CompletableFuture.completedFuture(Optional.empty());
+        }
+    }
+
+    // late callbacks after shutdown just get dropped, the file on disk is still the truth
+    private void submit(Runnable task) {
+        try {
+            queue.execute(task);
+        } catch (RejectedExecutionException ignored) {
+        }
     }
 
     public void close() {
@@ -81,8 +94,14 @@ public final class StashStore {
         if (!f.exists()) return Optional.empty();
         try (var in = new DataInputStream(new BufferedInputStream(new GZIPInputStream(Files.newInputStream(f.toPath()))))) {
             return Optional.of(PlayerStash.read(in));
-        } catch (IOException e) {
-            plugin.getLogger().log(Level.SEVERE, "Stash for " + uuid + " is unreadable, keeping the file for manual recovery", e);
+        } catch (IOException | RuntimeException e) {
+            File bad = new File(dir, uuid + ".dat." + System.currentTimeMillis() + ".bad");
+            plugin.getLogger().log(Level.WARNING, "Stash for " + uuid + " is unreadable, moved it to " + bad.getName() + " for manual recovery", e);
+            try {
+                Files.move(f.toPath(), bad.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            } catch (IOException moveFailed) {
+                plugin.getLogger().log(Level.WARNING, "Couldn't move the bad stash for " + uuid + " aside", moveFailed);
+            }
             return Optional.empty();
         }
     }
