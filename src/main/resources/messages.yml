@@ -39,6 +39,7 @@ announce:
   - ""
 
 reloaded: "<prefix><good>Config and messages reloaded."
+reload-failed: "<prefix><bad>Reload failed, check the console. The old settings are still in use."
 no-permission: "<prefix><bad>You can't do that."
 players-only: "<prefix><bad>Only players can do that."
 
