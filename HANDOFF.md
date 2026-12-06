@@ -41,3 +41,15 @@ Shared animation system: deaths (greatsword of light on a Mannequin copy), chain
 ## References
 - Kernel-Practice-Core (private): arena setup UX reference
 - KernelBanAnimation: inspiration only, don't copy code or visuals
+
+## Review fixes (Dec 2026)
+Whole-plugin review, every finding fixed. Main points:
+- Shutdown order: festivals, stages, regen, outlines, autosave stop, io drain, arena save, profile flush, stashes, db.
+- `/radahn stop` only refunds during the queue; join/leave/gather are locked against the phase change; `start` claims `current` and the arena atomically (`Arena.claim`).
+- Fighter quit always cleans its session and `alive`, releases chains, cancels sky pull, gives gravity back.
+- Regen claims status (IN_USE only when the festival on it is over), aborts cleanly on chunk errors, `regen.shutdown()` cancels timers.
+- `/radahn watch` only works while a festival is live on that arena (`watch.not-live`).
+- Arena setup edits require the arena to be READY. Admin commands run on the executor's own thread.
+- Profiles: quit/rejoin safe, online edits applied in memory, `last_seen` column for name lookups (migrated automatically).
+- Stash: corrupt files moved aside as `.bad`; fighters keep their current XP, spectators get theirs back.
+Still not tested on a live server.

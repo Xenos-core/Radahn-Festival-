@@ -117,6 +117,12 @@ public final class RadahnFestival extends JavaPlugin {
         if (stages != null) {
             stages.shutdown();
         }
+        if (regen != null) {
+            regen.shutdown();
+        }
+        if (outlines != null) {
+            outlines.shutdown();
+        }
         if (profiles != null) {
             profiles.stopAutosave();
         }

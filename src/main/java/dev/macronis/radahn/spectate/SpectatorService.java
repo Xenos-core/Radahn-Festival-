@@ -43,11 +43,7 @@ public final class SpectatorService {
     /** Call on the player's thread. */
     public WatchResult watch(Player player, Arena arena) {
         if (arena.stands() == null || arena.standSpawns().isEmpty()) return WatchResult.NO_STANDS;
-        if (!live(arena)) {
-            // replied here so callers that don't know NOT_LIVE still say something
-            plugin.messages().send(player, "watch.not-live");
-            return WatchResult.NOT_LIVE;
-        }
+        if (!live(arena)) return WatchResult.NOT_LIVE;
         var profile = plugin.profiles().get(player);
         if (profile != null && profile.banned()) return WatchResult.BANNED;
         if (plugin.festivals().queued(player.getUniqueId())) return WatchResult.ALREADY_IN;

@@ -130,6 +130,7 @@ public final class RadahnCommand {
                 case ALREADY_IN -> plugin.messages().send(player, "watch.already");
                 case NO_STANDS -> plugin.messages().send(player, "watch.no-stands");
                 case BANNED -> plugin.messages().send(player, "watch.banned");
+                case NOT_LIVE -> plugin.messages().send(player, "watch.not-live");
             }
         });
         return Command.SINGLE_SUCCESS;
