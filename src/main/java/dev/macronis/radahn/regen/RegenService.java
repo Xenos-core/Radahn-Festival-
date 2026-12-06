@@ -156,8 +156,8 @@ public final class RegenService {
      * IN_USE one whose festival is over (wrap-up), never one that's still being fought in.
      */
     public CompletableFuture<Result> restore(Arena arena, IntConsumer progress) {
-        if (arena.status() == Arena.Status.IN_USE && !festivalOver(arena)) return CompletableFuture.completedFuture(Result.BUSY);
         Arena.Status from = arena.status() == Arena.Status.IN_USE ? Arena.Status.IN_USE : Arena.Status.READY;
+        if (from == Arena.Status.IN_USE && !festivalOver(arena)) return CompletableFuture.completedFuture(Result.BUSY);
         return restore(arena, from, progress);
     }
 
@@ -219,8 +219,8 @@ public final class RegenService {
                                 return;
                             }
                             if (!job.step()) return;
-                            end(task, chunk);
                             sweep(chunk, mask);
+                            end(task, chunk);
                             future.complete(null);
                         } catch (RuntimeException e) {
                             end(task, chunk);
