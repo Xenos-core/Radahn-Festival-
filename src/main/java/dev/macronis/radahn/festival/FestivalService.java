@@ -124,15 +124,23 @@ public final class FestivalService {
         return StartResult.OK;
     }
 
-    /** Admin abort. Everyone goes home with what they have and gets their key back. */
+    /** Admin abort. Everyone goes home with what they have, the queue gets their keys back. */
     public boolean stop() {
         Festival f = current.get();
         if (f == null) return false;
         plugin.tasks().global(() -> {
             if (current.get() != f) return;
-            f.queue().forEach(plugin.keys()::refund);
+            // past the queue everyone in it already spent their key on the fight
+            List<UUID> refunds = null;
+            synchronized (f.queue()) {
+                if (f.phase() == Phase.QUEUE) {
+                    f.phase(Phase.ENDING);
+                    refunds = List.copyOf(f.queue());
+                }
+            }
+            if (refunds != null) refunds.forEach(plugin.keys()::refund);
             broadcast("festival.stopped");
-            if (f.phase() == Phase.QUEUE) {
+            if (refunds != null) {
                 f.arena().status(Arena.Status.READY);
                 close(f);
             } else {
@@ -252,8 +260,12 @@ public final class FestivalService {
         List<String> names = new ArrayList<>();
         for (int i = 0; i < fighters.size(); i++) {
             Player p = Bukkit.getPlayer(fighters.get(i));
-            Location spawn = spawns.get(i).toLocation();
-            if (p == null || spawn == null) continue;
+            Location spawn = i < spawns.size() ? spawns.get(i).toLocation() : null;
+            if (p == null || spawn == null) {
+                f.queue().remove(fighters.get(i));
+                plugin.keys().refund(fighters.get(i));
+                continue;
+            }
             f.alive().add(p.getUniqueId());
             names.add(p.getName());
             UUID id = p.getUniqueId();
@@ -284,13 +296,17 @@ public final class FestivalService {
 
     /** Puts one fighter into the arena. Their own thread. */
     private void enter(Festival f, Player p, Location spawn) {
+        if (current.get() != f || !f.phase().inArena()) {
+            // stopped before they got in
+            skip(f, p.getUniqueId());
+            return;
+        }
         // fighters keep their own gear, we only promise to bring them back
         PlayerStash stash = PlayerStash.capture(p, false);
         Sessions.Entry entry = sessions.join(p, f.arena(), Role.FIGHTER, stash);
         if (entry == null) {
             // somehow already in something, give the key back and skip them
-            f.alive().remove(p.getUniqueId());
-            plugin.keys().refund(p.getUniqueId());
+            skip(f, p.getUniqueId());
             return;
         }
         plugin.stashes().save(p.getUniqueId(), stash);
@@ -316,6 +332,12 @@ public final class FestivalService {
                 chains.bind(p, plugin.settings().cinematics().chains());
             }
         }));
+    }
+
+    private void skip(Festival f, UUID id) {
+        if (!f.alive().remove(id)) return;
+        f.queue().remove(id);
+        plugin.keys().refund(id);
     }
 
     private void tickCountdown(Festival f) {
